@@ -16,7 +16,6 @@ import {
   HandCoins, 
   Shield, 
   Coins, 
-  Plane, 
   CircleCheck, 
   ArrowRight, 
   MessageCircle, 
@@ -40,14 +39,13 @@ import { User } from 'firebase/auth';
 import LoansTab from './components/LoansTab';
 import InsuranceTab from './components/InsuranceTab';
 import ForexTab from './components/ForexTab';
-import TravelTab from './components/TravelTab';
 import AboutTab from './components/AboutTab';
 import ContactTab from './components/ContactTab';
 
 export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [serviceFilter, setServiceFilter] = useState('');
-  const [activeTab, setActiveTab] = useState<'home' | 'loans' | 'insurance' | 'forex' | 'travel' | 'about' | 'contact'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'loans' | 'insurance' | 'forex' | 'about' | 'contact'>('home');
   
   // Google Auth & Sheets integration states
   const [user, setUser] = useState<User | null>(null);
@@ -493,7 +491,7 @@ export default function App() {
     }
   };
 
-  const handleTabChange = (tabName: 'home' | 'loans' | 'insurance' | 'forex' | 'travel' | 'about' | 'contact') => {
+  const handleTabChange = (tabName: 'home' | 'loans' | 'insurance' | 'forex' | 'about' | 'contact') => {
     setActiveTab(tabName);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setMobileMenuOpen(false);
@@ -507,8 +505,6 @@ export default function App() {
       handleTabChange('insurance');
     } else if (serviceKey === 'forex') {
       handleTabChange('forex');
-    } else if (serviceKey === 'travel') {
-      handleTabChange('travel');
     } else {
       handleTabChange('contact');
     }
@@ -613,7 +609,6 @@ export default function App() {
                   { id: 'loans', name: "Loans", onClick: () => handleTabChange('loans') },
                   { id: 'insurance', name: "Insurance", onClick: () => handleTabChange('insurance') },
                   { id: 'forex', name: "Forex", onClick: () => handleTabChange('forex') },
-                  { id: 'travel', name: "Travel", onClick: () => handleTabChange('travel') },
                   { id: 'about', name: "About Us", onClick: () => handleTabChange('about') },
                   { id: 'contact', name: "Contact Us", onClick: () => handleTabChange('contact') }
                 ].map((item, idx) => (
@@ -658,7 +653,6 @@ export default function App() {
                   { id: 'loans', name: "Loans", onClick: () => handleTabChange('loans') },
                   { id: 'insurance', name: "Insurance", onClick: () => handleTabChange('insurance') },
                   { id: 'forex', name: "Forex", onClick: () => handleTabChange('forex') },
-                  { id: 'travel', name: "Travel", onClick: () => handleTabChange('travel') },
                   { id: 'about', name: "About Us", onClick: () => handleTabChange('about') },
                   { id: 'contact', name: "Contact Us", onClick: () => handleTabChange('contact') }
                 ].map((item, idx) => (
@@ -707,15 +701,15 @@ export default function App() {
                   {/* Left Column: Hero Copy & Value Prop */}
                   <div className="lg:col-span-6 text-white space-y-6 text-left">
                     <div className="text-sm md:text-base font-semibold tracking-wider uppercase text-brand-gold">
-                      Loans | Insurance | Forex | Travel
+                      Loans | Insurance | Forex
                     </div>
                     <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-5xl font-bold leading-tight">
                       Your Trusted Partner for<br />
                       <span className="text-brand-gold">LOANS, INSURANCE</span><br />
-                      <span className="text-brand-gold">& TRAVEL</span> SOLUTIONS
+                      <span className="text-brand-gold">& FOREX</span> SOLUTIONS
                     </h1>
                     <p className="text-base sm:text-lg text-gray-300 max-w-xl leading-relaxed">
-                      Quick approvals, best interest rates, and complete financial and trip planning support under one roof.
+                      Quick approvals, best interest rates, and complete financial planning support under one roof.
                     </p>
 
                     {/* USP List */}
@@ -887,7 +881,7 @@ export default function App() {
                   <div className="w-16 h-1 bg-brand-gold mx-auto mt-4 rounded-full" />
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                   {/* Card 1: LOANS */}
                   <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8 flex flex-col items-center hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
                     <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50/40 rounded-bl-full -z-10 group-hover:bg-blue-50 transition-colors" />
@@ -954,29 +948,6 @@ export default function App() {
                       className="w-full py-3 rounded font-semibold transition-all bg-brand-purple hover:bg-purple-800 text-white cursor-pointer active:scale-95 shadow-sm"
                     >
                       Apply Now
-                    </button>
-                  </div>
-
-                  {/* Card 4: TOUR & TRAVEL */}
-                  <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8 flex flex-col items-center hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-amber-50/40 rounded-bl-full -z-10 group-hover:bg-amber-50 transition-colors" />
-                    <div className="w-16 h-16 rounded-full bg-amber-600 flex items-center justify-center mb-6 shadow-md text-white">
-                      <Plane size={32} />
-                    </div>
-                    <h3 className="text-xl font-bold mb-6 text-amber-600 uppercase tracking-wide">Tour & Travel</h3>
-                    <ul className="w-full space-y-3.5 mb-8 flex-grow text-left">
-                      {["Pilgrimage Tour Packages", "Khatu Shyam & Salasar Circuits", "Custom Cab & Fare Calculator", "Hotel & Station Pickup"].map((item, idx) => (
-                        <li key={idx} className="flex items-start text-gray-700">
-                          <CircleCheck size={18} className="text-amber-600 mr-2.5 mt-0.5 flex-shrink-0" />
-                          <span className="text-sm font-medium">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button 
-                      onClick={() => handleTabChange('travel')}
-                      className="w-full py-3 rounded font-semibold transition-all bg-amber-600 hover:bg-amber-700 text-white cursor-pointer active:scale-95 shadow-sm"
-                    >
-                      Book Pilgrimage & Tours
                     </button>
                   </div>
                 </div>
@@ -1125,7 +1096,6 @@ export default function App() {
                                 <option value="loans">Loans</option>
                                 <option value="insurance">Insurance</option>
                                 <option value="forex">Forex</option>
-                                <option value="travel">Tour & Travel</option>
                               </select>
                               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-500">
                                 <ChevronRight className="transform rotate-90" size={16} />
@@ -1273,15 +1243,6 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'travel' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <TravelTab onTravelEnquiry={(enqDetails) => {
-              setLeadForm(prev => ({ ...prev, service: 'travel', city: enqDetails }));
-              handleTabChange('contact');
-            }} />
-          </div>
-        )}
-
         {activeTab === 'about' && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <AboutTab />
@@ -1321,7 +1282,7 @@ export default function App() {
               </div>
 
               <p className="text-gray-400 text-sm leading-relaxed max-w-sm">
-                Your trusted partner for Loans, Insurance, Forex & Travel. We provide tailor-made finance structures, instant documentation pre-approvals, and complete trip solutions with 24/7 client support.
+                Your trusted partner for Loans, Insurance & Forex. We provide tailor-made finance structures, instant documentation pre-approvals, and comprehensive financial solutions with 24/7 client support.
               </p>
 
               {/* Social icons */}
@@ -1352,7 +1313,6 @@ export default function App() {
                   { name: "Loans", onClick: () => handleTabChange('loans') },
                   { name: "Insurance", onClick: () => handleTabChange('insurance') },
                   { name: "Forex", onClick: () => handleTabChange('forex') },
-                  { name: "Tour & Travel", onClick: () => handleTabChange('travel') },
                   { name: "About Us", onClick: () => handleTabChange('about') },
                   { name: "Contact Us", onClick: () => handleTabChange('contact') }
                 ].map((link, idx) => (
@@ -1372,10 +1332,10 @@ export default function App() {
             <div>
               <h3 className="text-brand-gold font-bold text-sm tracking-wider uppercase mb-6">Our Services</h3>
               <ul className="space-y-3 text-gray-400 text-sm">
-                {["Personal Loan", "Business Loan", "Health Insurance", "Forex Exchange", "Flight Booking", "Visa Assistance"].map((srv, idx) => (
+                {["Personal Loan", "Business Loan", "Home Loan", "Health Insurance", "Life Insurance", "Forex Exchange"].map((srv, idx) => (
                   <li key={idx}>
                     <button 
-                      onClick={() => selectServiceAndScroll(idx < 2 ? 'loans' : idx === 2 ? 'insurance' : idx === 3 ? 'forex' : 'travel')} 
+                      onClick={() => selectServiceAndScroll(idx < 3 ? 'loans' : idx < 5 ? 'insurance' : 'forex')} 
                       className="hover:text-white transition-colors text-left cursor-pointer"
                     >
                       {srv}

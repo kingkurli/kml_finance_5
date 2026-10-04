@@ -30,7 +30,7 @@ export default function AboutTab() {
     {
       icon: TrendingUp,
       title: "Client-Centric Approach",
-      desc: "Our business depends on your growth. We customize loan, insurance, and travel templates specifically around your individual cashflow requirements."
+      desc: "Our business depends on your growth. We customize loan, insurance, and investment templates specifically around your individual cashflow requirements."
     },
     {
       icon: Clock,
@@ -53,7 +53,7 @@ export default function AboutTab() {
             About KML Finance
           </h1>
           <p className="text-gray-300 text-base md:text-lg leading-relaxed">
-            Rajasthan’s reliable and multi-faceted advisory hub. We bridge the gap between financial complexities and smooth executions, offering complete support for credit funding, lifestyle insurances, foreign exchanges, and global tours.
+            Rajasthan’s reliable and multi-faceted advisory hub. We bridge the gap between financial complexities and smooth executions, offering complete support for credit funding, lifestyle insurances, and foreign exchange solutions.
           </p>
         </div>
       </div>
@@ -76,7 +76,7 @@ export default function AboutTab() {
           <div className="w-12 h-1 bg-brand-gold rounded-full" />
           
           <p className="text-gray-600 text-sm md:text-base leading-relaxed">
-            KML Finance was founded with a singular, client-first vision: to provide a simplified, highly consolidated financial ecosystem. We recognized that individuals and business owners waste hundreds of hours navigating multiple agencies—going to one broker for home loans, another for business working capital, a separate portal for health insurance, and different outlets for travel visas and currencies.
+            KML Finance was founded with a singular, client-first vision: to provide a simplified, highly consolidated financial ecosystem. We recognized that individuals and business owners waste hundreds of hours navigating multiple agencies—going to one broker for home loans, another for business working capital, a separate portal for health insurance, and different outlets for currency exchange.
           </p>
           <p className="text-gray-600 text-sm leading-relaxed">
             By establishing deep, institutional integrations with top public/private banking sectors and global insurance providers, we brought all these complex products under one clean, premium roof in Sikar, Rajasthan. Our end-to-end guided assistance saves client effort, avoids unnecessary application rejections, and delivers lowest-cost terms.
@@ -93,7 +93,7 @@ export default function AboutTab() {
             <div>
               <h3 className="font-bold text-brand-blue text-lg">Our Mission</h3>
               <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
-                To simplify access to secure finance, insurance, and travel packages, enabling local entrepreneurs and households across Rajasthan to grow, travel, and shield their future without administrative friction.
+                To simplify access to secure finance, insurance, and foreign exchange, enabling local entrepreneurs and households across Rajasthan to grow, prosper, and shield their future without administrative friction.
               </p>
             </div>
           </div>
