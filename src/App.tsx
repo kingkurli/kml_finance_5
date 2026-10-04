@@ -758,78 +758,122 @@ export default function App() {
                   {/* Right Column: Hero EMI Calculator Card */}
                   <div className="lg:col-span-6 w-full max-w-lg mx-auto lg:mr-0">
                     <div className="bg-[#0b132c]/95 border border-white/10 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-md">
-                      <div className="bg-gradient-to-r from-brand-blue to-blue-950 px-6 py-4 border-b border-white/5 flex items-center gap-2">
-                        <Calculator className="text-brand-gold" size={20} />
-                        <h3 className="text-lg font-bold text-white">Interactive EMI Calculator</h3>
+                      <div className="bg-gradient-to-r from-brand-blue to-blue-950 px-6 py-4 border-b border-white/5 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Calculator className="text-brand-gold" size={20} />
+                          <h3 className="text-lg font-bold text-white">Interactive EMI Calculator</h3>
+                        </div>
+                        <span className="text-[11px] text-brand-gold/80 bg-brand-gold/10 px-2 py-0.5 rounded border border-brand-gold/20 hidden sm:inline-block">
+                          Slide or Type Values
+                        </span>
                       </div>
                       
                       <div className="p-6 sm:p-8 space-y-6">
-                        {/* Amount Slider */}
+                        {/* Amount Slider & Manual Input */}
                         <div className="space-y-2 text-left">
                           <div className="flex justify-between items-center text-xs sm:text-sm">
                             <label className="text-gray-300 font-medium">Loan Amount</label>
-                            <span className="text-brand-gold font-bold bg-white/5 px-2.5 py-1 rounded border border-white/10">
-                              {formatINR(amount)}
-                            </span>
+                            <div className="flex items-center bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-1 focus-within:ring-brand-gold rounded-lg border border-white/15 px-2.5 py-1 transition-all">
+                              <span className="text-brand-gold font-bold text-xs mr-1">₹</span>
+                              <input 
+                                type="number" 
+                                min="10000" 
+                                max="100000000" 
+                                step="10000" 
+                                value={amount || ''} 
+                                onChange={e => {
+                                  const val = Number(e.target.value);
+                                  setAmount(val >= 0 ? val : 0);
+                                }}
+                                placeholder="10,00,000"
+                                className="w-28 sm:w-32 bg-transparent text-right text-brand-gold font-bold text-xs sm:text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                            </div>
                           </div>
                           <input 
                             type="range" 
                             min="100000" 
                             max="10000000" 
-                            step="100000" 
-                            value={amount} 
+                            step="50000" 
+                            value={Math.min(Math.max(amount, 100000), 10000000)} 
                             onChange={e => setAmount(Number(e.target.value))} 
                             className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-gold focus:outline-none"
                           />
                           <div className="flex justify-between text-[10px] text-gray-400">
-                            <span>₹1 Lakh</span>
-                            <span>₹1 Crore</span>
+                            <span>Min ₹1 Lakh</span>
+                            <span>Max ₹1 Crore</span>
                           </div>
                         </div>
 
-                        {/* Interest Rate Slider */}
+                        {/* Interest Rate Slider & Manual Input */}
                         <div className="space-y-2 text-left">
                           <div className="flex justify-between items-center text-xs sm:text-sm">
                             <label className="text-gray-300 font-medium">Interest Rate (p.a.)</label>
-                            <span className="text-brand-gold font-bold bg-white/5 px-2.5 py-1 rounded border border-white/10">
-                              {interestRate}%
-                            </span>
+                            <div className="flex items-center bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-1 focus-within:ring-brand-gold rounded-lg border border-white/15 px-2.5 py-1 transition-all">
+                              <input 
+                                type="number" 
+                                min="1" 
+                                max="35" 
+                                step="0.05" 
+                                value={interestRate || ''} 
+                                onChange={e => {
+                                  const val = parseFloat(e.target.value);
+                                  setInterestRate(isNaN(val) ? 0 : val);
+                                }}
+                                placeholder="8.5"
+                                className="w-16 sm:w-20 bg-transparent text-right text-brand-gold font-bold text-xs sm:text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                              <span className="text-brand-gold font-bold text-xs ml-1">%</span>
+                            </div>
                           </div>
                           <input 
                             type="range" 
                             min="5" 
                             max="25" 
                             step="0.1" 
-                            value={interestRate} 
+                            value={Math.min(Math.max(interestRate, 5), 25)} 
                             onChange={e => setInterestRate(Number(e.target.value))} 
                             className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-gold focus:outline-none"
                           />
                           <div className="flex justify-between text-[10px] text-gray-400">
-                            <span>5%</span>
-                            <span>25%</span>
+                            <span>Min 5%</span>
+                            <span>Max 25%</span>
                           </div>
                         </div>
 
-                        {/* Tenure Slider */}
+                        {/* Tenure Slider & Manual Input */}
                         <div className="space-y-2 text-left">
                           <div className="flex justify-between items-center text-xs sm:text-sm">
-                            <label className="text-gray-300 font-medium">Loan Tenure (Years)</label>
-                            <span className="text-brand-gold font-bold bg-white/5 px-2.5 py-1 rounded border border-white/10">
-                              {tenure} Yrs
-                            </span>
+                            <label className="text-gray-300 font-medium">Loan Tenure</label>
+                            <div className="flex items-center bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-1 focus-within:ring-brand-gold rounded-lg border border-white/15 px-2.5 py-1 transition-all">
+                              <input 
+                                type="number" 
+                                min="1" 
+                                max="35" 
+                                step="1" 
+                                value={tenure || ''} 
+                                onChange={e => {
+                                  const val = parseInt(e.target.value, 10);
+                                  setTenure(isNaN(val) ? 0 : val);
+                                }}
+                                placeholder="5"
+                                className="w-14 sm:w-16 bg-transparent text-right text-brand-gold font-bold text-xs sm:text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                              <span className="text-brand-gold font-bold text-xs ml-1">Yrs</span>
+                            </div>
                           </div>
                           <input 
                             type="range" 
                             min="1" 
                             max="30" 
                             step="1" 
-                            value={tenure} 
+                            value={Math.min(Math.max(tenure, 1), 30)} 
                             onChange={e => setTenure(Number(e.target.value))} 
                             className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-gold focus:outline-none"
                           />
                           <div className="flex justify-between text-[10px] text-gray-400">
-                            <span>1 Yr</span>
-                            <span>30 Yrs</span>
+                            <span>Min 1 Yr</span>
+                            <span>Max 30 Yrs</span>
                           </div>
                         </div>
 
