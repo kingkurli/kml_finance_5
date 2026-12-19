@@ -14,11 +14,6 @@ import {
   ShieldCheck, 
   Headphones, 
   HandCoins,
-  Home,
-  Building2,
-  Car,
-  Gem,
-  Wallet,
   MapPin,
   CircleCheck,
   ArrowRight,
@@ -593,74 +588,6 @@ export default function App() {
     { id: 'contact', name: 'Contact Us' }
   ];
 
-  const homeLoanPortfolio = [
-    {
-      key: 'home' as CalculatorLoanKey,
-      formType: 'Home Loan' as LoanCategoryType,
-      icon: Home,
-      title: 'Home Loan',
-      rate: 'From 8.35% p.a.',
-      tenure: 'Up to 30 Yrs',
-      points: [
-        'Home purchase & construction',
-        'Balance transfer & top-up',
-        'Up to 80–90% property value'
-      ]
-    },
-    {
-      key: 'lap' as CalculatorLoanKey,
-      formType: 'Loan Against Property' as LoanCategoryType,
-      icon: Building2,
-      title: 'Loan Against Property',
-      rate: 'From 9.25% p.a.',
-      tenure: 'Up to 15 Yrs',
-      points: [
-        'Residential & commercial property',
-        'Up to 65–70% market value',
-        'Salaried & self-employed'
-      ]
-    },
-    {
-      key: 'car' as CalculatorLoanKey,
-      formType: 'Car Loan' as LoanCategoryType,
-      icon: Car,
-      title: 'Car Loan',
-      rate: 'From 8.75% p.a.',
-      tenure: 'Up to 7 Yrs',
-      points: [
-        'New & pre-owned car funding',
-        'Up to 85–90% on-road financing',
-        'Approval in 1–3 working days'
-      ]
-    },
-    {
-      key: 'gold' as CalculatorLoanKey,
-      formType: 'Gold Loan' as LoanCategoryType,
-      icon: Gem,
-      title: 'Gold Loan',
-      rate: 'From 8.85% p.a.',
-      tenure: 'Up to 3 Yrs',
-      points: [
-        'Up to 75% of gold value (RBI norm)',
-        'Same-day disbursal in 2–4 hours',
-        'Minimal income proof required'
-      ]
-    },
-    {
-      key: 'personal' as CalculatorLoanKey,
-      formType: 'Personal' as LoanCategoryType,
-      icon: Wallet,
-      title: 'Personal Loan',
-      rate: 'From 10.25% p.a.',
-      tenure: 'Up to 5 Yrs',
-      points: [
-        'No collateral required',
-        'Medical, wedding & renovation',
-        'Disbursal in 24–48 hours'
-      ]
-    }
-  ];
-
   return (
     <div className="min-h-screen flex flex-col w-full overflow-x-hidden antialiased text-gray-900 bg-white font-sans selection:bg-brand-gold selection:text-brand-blue">
       
@@ -850,77 +777,6 @@ export default function App() {
                       onBankRateLead={handleBankRateLead}
                     />
                   </div>
-                </div>
-              </div>
-            </section>
-
-            {/* 4. DEDICATED LOAN PORTFOLIO */}
-            <section id="services" className="py-14 sm:py-20 bg-[#F8F9FB]">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="text-left sm:text-center mb-10 sm:mb-14 max-w-2xl sm:mx-auto">
-                  <p className="text-brand-orange font-semibold text-xs sm:text-sm">Loan Solutions</p>
-                  <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-brand-blue mt-1.5 text-balance">
-                    Financing Designed Around Your Goals
-                  </h2>
-                  <p className="text-gray-600 text-sm sm:text-base mt-2.5">
-                    Pick any loan category to jump straight into the eligibility calculator or start your application.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap justify-center gap-5 sm:gap-6">
-                  {homeLoanPortfolio.map((loan) => {
-                    const Icon = loan.icon;
-                    return (
-                      <div
-                        key={loan.key}
-                        className="w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] bg-white rounded-2xl border border-gray-200 p-6 flex flex-col justify-between text-left hover:shadow-md transition-shadow"
-                      >
-                        <div className="space-y-4">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="w-11 h-11 rounded-xl bg-brand-blue/5 text-brand-blue flex items-center justify-center shrink-0">
-                              <Icon size={22} />
-                            </div>
-                            <span className="text-xs font-medium text-gray-500 tabular-nums">
-                              {loan.tenure}
-                            </span>
-                          </div>
-
-                          <div>
-                            <h3 className="text-lg font-bold text-brand-blue leading-tight">
-                              {loan.title}
-                            </h3>
-                            <p className="text-xs font-semibold text-brand-orange mt-1 tabular-nums">
-                              {loan.rate}
-                            </p>
-                          </div>
-
-                          <ul className="space-y-2.5 pt-1">
-                            {loan.points.map((pt, idx) => (
-                              <li key={idx} className="flex items-start text-gray-700 text-xs sm:text-sm gap-2">
-                                <CircleCheck size={16} className="text-brand-gold shrink-0 mt-0.5" />
-                                <span>{pt}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-
-                        <div className="pt-6 mt-6 border-t border-gray-100 space-y-2">
-                          <button
-                            onClick={() => jumpToCalculator(loan.key)}
-                            className="w-full min-h-[42px] py-2.5 rounded-lg font-semibold text-sm transition-colors bg-brand-blue hover:bg-blue-950 text-white cursor-pointer"
-                          >
-                            Check Eligibility
-                          </button>
-                          <button
-                            onClick={() => openApplyWithLoan(loan.formType)}
-                            className="w-full min-h-[40px] py-2 rounded-lg font-semibold text-xs text-brand-blue hover:bg-gray-100 transition-colors cursor-pointer"
-                          >
-                            Apply Now
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
               </div>
             </section>
