@@ -1,9 +1,19 @@
+export type LoanCategoryType =
+  | 'Home Loan'
+  | 'Loan Against Property'
+  | 'Car Loan'
+  | 'Gold Loan'
+  | 'Personal'
+  | 'Business'
+  | 'Housing'
+  | 'Education';
+
 export interface LoanApplication {
   name: string;
   age: number;
   contactNo: string;
   occupation: 'Salary' | 'Business';
-  loanType: 'Personal' | 'Business' | 'Housing' | 'Education';
+  loanType: LoanCategoryType;
   income: number;
   enquiredDate: string;
 }
@@ -22,4 +32,3 @@ export interface ConsultationApplication {
   city: string;
   enquiredDate: string;
 }
-

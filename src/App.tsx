@@ -13,16 +13,19 @@ import {
   Percent, 
   ShieldCheck, 
   Headphones, 
-  HandCoins, 
-  Shield, 
-  Coins, 
-  CircleCheck, 
-  ArrowRight, 
-  MessageCircle, 
-  Calculator, 
-  Quote, 
+  HandCoins,
+  Home,
+  Building2,
+  Car,
+  Gem,
+  Wallet,
+  MapPin,
+  CircleCheck,
+  ArrowRight,
+  MessageCircle,
+  Calculator,
+  Quote,
   Star,
-  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   LogOut,
@@ -32,20 +35,25 @@ import {
 import { googleSignIn, initAuth, logout, db } from './lib/firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { saveLoanApplicationToSheets, saveConsultationToSheets, saveToGoogleAppsScript } from './lib/sheetsService';
-import { LoanApplication, ConsultationApplication } from './types';
+import { LoanApplication, ConsultationApplication, LoanCategoryType } from './types';
 import { User } from 'firebase/auth';
 
-// Custom Page Tabs
+// Custom Page Tabs & Calculator
 import LoansTab from './components/LoansTab';
-import InsuranceTab from './components/InsuranceTab';
-import ForexTab from './components/ForexTab';
 import AboutTab from './components/AboutTab';
 import ContactTab from './components/ContactTab';
+import LoanEligibilityCalculator, {
+  type CalculatorLoanKey,
+  type EligibilityApplyPayload,
+  formatINR
+} from './components/LoanEligibilityCalculator';
+import heroLoanBackdrop from './assets/images/hero_loan_backdrop_1797668936216.jpg';
 
 export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [serviceFilter, setServiceFilter] = useState('');
-  const [activeTab, setActiveTab] = useState<'home' | 'loans' | 'insurance' | 'forex' | 'about' | 'contact'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'loans' | 'about' | 'contact'>('home');
+  const [homeCalcLoanKey, setHomeCalcLoanKey] = useState<CalculatorLoanKey>('home');
+  const [calcSummary, setCalcSummary] = useState<EligibilityApplyPayload | null>(null);
   
   // Google Auth & Sheets integration states
   const [user, setUser] = useState<User | null>(null);
@@ -59,7 +67,7 @@ export default function App() {
     age: '',
     contactNo: '',
     occupation: 'Salary' as 'Salary' | 'Business',
-    loanType: 'Personal' as 'Personal' | 'Business' | 'Housing' | 'Education',
+    loanType: 'Home Loan' as LoanCategoryType,
     income: ''
   });
   const [isSubmittingLoan, setIsSubmittingLoan] = useState(false);
@@ -391,9 +399,10 @@ export default function App() {
         age: '',
         contactNo: '',
         occupation: 'Salary',
-        loanType: 'Personal',
+        loanType: 'Home Loan',
         income: ''
       });
+      setCalcSummary(null);
     } catch (err: any) {
       console.error("Failed to save loan application:", err);
       setSheetStatusMsg(`Error: ${err.message || 'Failed to save application to Google Sheet'}`);
@@ -401,11 +410,6 @@ export default function App() {
       setIsSubmittingLoan(false);
     }
   };
-  
-  // EMI Calculator State
-  const [amount, setAmount] = useState(1000000); // 10 Lakh default
-  const [interestRate, setInterestRate] = useState(8.5); // 8.5% default
-  const [tenure, setTenure] = useState(5); // 5 Years default
 
   // Lead Form State
   const [formSubmitted, setFormSubmitted] = useState(false);
@@ -416,25 +420,62 @@ export default function App() {
     city: ''
   });
 
-  // Calculate EMI
-  const monthlyInterestRate = interestRate / 12 / 100;
-  const numberOfMonths = tenure * 12;
-  const emi = amount > 0 && monthlyInterestRate > 0 && numberOfMonths > 0
-    ? Math.round(
-        (amount * monthlyInterestRate * Math.pow(1 + monthlyInterestRate, numberOfMonths)) / 
-        (Math.pow(1 + monthlyInterestRate, numberOfMonths) - 1)
-      )
-    : 0;
-  const totalAmountPayable = emi * numberOfMonths;
-  const totalInterestPayable = totalAmountPayable - amount;
+  const openApplyWithLoan = (
+    loanType: LoanCategoryType,
+    payload?: EligibilityApplyPayload
+  ) => {
+    setLoanForm((prev) => ({
+      ...prev,
+      loanType,
+      name: payload?.applicantName ?? prev.name,
+      contactNo: payload?.applicantPhone ?? prev.contactNo,
+      occupation: payload?.occupation ?? prev.occupation,
+      income: payload?.income ?? prev.income
+    }));
+    setCalcSummary(payload ?? null);
+    setLoanSubmitted(false);
+    setSheetStatusMsg('');
+    setIsApplyModalOpen(true);
+  };
 
-  // Format currency in Indian Rupees
-  const formatINR = (num: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0
-    }).format(num);
+  const handleBankRateLead = async (lead: {
+    name: string;
+    phone: string;
+    loanType: LoanCategoryType;
+  }) => {
+    const consultation: ConsultationApplication = {
+      name: lead.name,
+      phone: lead.phone,
+      service: `${lead.loanType} (Bank Rates Check)`,
+      city: 'Bank Rate Check',
+      enquiredDate: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+    };
+
+    try {
+      if (integrationMode === 'central' && googleScriptUrl) {
+        await saveToGoogleAppsScript(
+          'consultation',
+          { ...consultation, spreadsheetId: consultSpreadsheetIdOrUrl },
+          googleScriptUrl
+        );
+      } else if (user && accessToken) {
+        await saveConsultationToSheets(consultation, accessToken, consultSpreadsheetIdOrUrl);
+      }
+    } catch (err) {
+      console.error('Failed to log bank rate inquiry:', err);
+    }
+  };
+
+  const jumpToCalculator = (key: CalculatorLoanKey) => {
+    setHomeCalcLoanKey(key);
+    setActiveTab('home');
+    setMobileMenuOpen(false);
+    setTimeout(() => {
+      const el = document.getElementById('home-eligibility-calculator');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
   };
 
   const handleLeadSubmit = async (e: FormEvent) => {
@@ -491,22 +532,26 @@ export default function App() {
     }
   };
 
-  const handleTabChange = (tabName: 'home' | 'loans' | 'insurance' | 'forex' | 'about' | 'contact') => {
+  const handleTabChange = (tabName: 'home' | 'loans' | 'about' | 'contact') => {
     setActiveTab(tabName);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setMobileMenuOpen(false);
   };
 
-  const selectServiceAndScroll = (serviceKey: string) => {
-    setLeadForm(prev => ({ ...prev, service: serviceKey }));
-    if (serviceKey === 'loans') {
-      handleTabChange('loans');
-    } else if (serviceKey === 'insurance') {
-      handleTabChange('insurance');
-    } else if (serviceKey === 'forex') {
-      handleTabChange('forex');
+  const selectLoanService = (loanLabel: string) => {
+    setLeadForm((prev) => ({ ...prev, service: loanLabel }));
+    if (loanLabel === 'Home Loan') {
+      jumpToCalculator('home');
+    } else if (loanLabel === 'Loan Against Property') {
+      jumpToCalculator('lap');
+    } else if (loanLabel === 'Car Loan') {
+      jumpToCalculator('car');
+    } else if (loanLabel === 'Gold Loan') {
+      jumpToCalculator('gold');
+    } else if (loanLabel === 'Personal Loan') {
+      jumpToCalculator('personal');
     } else {
-      handleTabChange('contact');
+      handleTabChange('loans');
     }
   };
 
@@ -514,55 +559,130 @@ export default function App() {
     {
       id: 1,
       name: "Girish Jangid",
-      location: "Sikar",
-      text: "Very fast loan approval process. Highly recommended!",
-      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=150&h=150"
+      location: "Sikar · Home Loan",
+      initials: "GJ",
+      text: "The eligibility check gave us a clear picture before visiting any bank. Our home loan was sanctioned quickly with a great rate."
     },
     {
       id: 2,
       name: "Nishant Nehra",
-      location: "Jaipur",
-      text: "Got the best health insurance for my family at affordable price.",
-      image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=150&h=150"
+      location: "Jaipur · Loan Against Property",
+      initials: "NN",
+      text: "Smooth documentation and honest rate comparison. KML Finance helped me unlock property funding for my business expansion."
     },
     {
       id: 3,
       name: "Mishal Tripathi",
-      location: "Mumbai",
-      text: "Best forex rates and excellent customer service.",
-      image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150&h=150"
+      location: "Sikar · Car Loan",
+      initials: "MT",
+      text: "Fast approval and zero hidden fees. Got my car loan processed in just two days with complete guidance from their team."
     }
   ];
 
   const socialLinks = [
-    { icon: Facebook, href: "https://facebook.com" },
-    { icon: Instagram, href: "https://instagram.com" },
-    { icon: Linkedin, href: "https://linkedin.com" },
-    { icon: MessageCircle, href: "https://wa.me/917977479299" }
+    { icon: Facebook, href: "https://facebook.com", label: "Facebook" },
+    { icon: Instagram, href: "https://instagram.com", label: "Instagram" },
+    { icon: Linkedin, href: "https://linkedin.com", label: "LinkedIn" },
+    { icon: MessageCircle, href: "https://wa.me/917977479299", label: "WhatsApp" }
+  ];
+
+  const navItems: { id: 'home' | 'loans' | 'about' | 'contact'; name: string }[] = [
+    { id: 'home', name: 'Home' },
+    { id: 'loans', name: 'Loans' },
+    { id: 'about', name: 'About Us' },
+    { id: 'contact', name: 'Contact Us' }
+  ];
+
+  const homeLoanPortfolio = [
+    {
+      key: 'home' as CalculatorLoanKey,
+      formType: 'Home Loan' as LoanCategoryType,
+      icon: Home,
+      title: 'Home Loan',
+      rate: 'From 8.35% p.a.',
+      tenure: 'Up to 30 Yrs',
+      points: [
+        'Home purchase & construction',
+        'Balance transfer & top-up',
+        'Up to 80–90% property value'
+      ]
+    },
+    {
+      key: 'lap' as CalculatorLoanKey,
+      formType: 'Loan Against Property' as LoanCategoryType,
+      icon: Building2,
+      title: 'Loan Against Property',
+      rate: 'From 9.25% p.a.',
+      tenure: 'Up to 15 Yrs',
+      points: [
+        'Residential & commercial property',
+        'Up to 65–70% market value',
+        'Salaried & self-employed'
+      ]
+    },
+    {
+      key: 'car' as CalculatorLoanKey,
+      formType: 'Car Loan' as LoanCategoryType,
+      icon: Car,
+      title: 'Car Loan',
+      rate: 'From 8.75% p.a.',
+      tenure: 'Up to 7 Yrs',
+      points: [
+        'New & pre-owned car funding',
+        'Up to 85–90% on-road financing',
+        'Approval in 1–3 working days'
+      ]
+    },
+    {
+      key: 'gold' as CalculatorLoanKey,
+      formType: 'Gold Loan' as LoanCategoryType,
+      icon: Gem,
+      title: 'Gold Loan',
+      rate: 'From 8.85% p.a.',
+      tenure: 'Up to 3 Yrs',
+      points: [
+        'Up to 75% of gold value (RBI norm)',
+        'Same-day disbursal in 2–4 hours',
+        'Minimal income proof required'
+      ]
+    },
+    {
+      key: 'personal' as CalculatorLoanKey,
+      formType: 'Personal' as LoanCategoryType,
+      icon: Wallet,
+      title: 'Personal Loan',
+      rate: 'From 10.25% p.a.',
+      tenure: 'Up to 5 Yrs',
+      points: [
+        'No collateral required',
+        'Medical, wedding & renovation',
+        'Disbursal in 24–48 hours'
+      ]
+    }
   ];
 
   return (
-    <div className="min-h-screen flex flex-col w-full antialiased text-gray-900 bg-white font-sans selection:bg-brand-gold selection:text-brand-blue">
+    <div className="min-h-screen flex flex-col w-full overflow-x-hidden antialiased text-gray-900 bg-white font-sans selection:bg-brand-gold selection:text-brand-blue">
       
-      {/* 1. TOPBAR */}
-      <div className="bg-[#1A1A1A] text-gray-300 py-2.5 text-xs hidden md:block border-b border-gray-800">
+      {/* 1. TOPBAR (Desktop only) */}
+      <div className="bg-[#070d20] text-gray-300 py-2 text-xs hidden md:block border-b border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center">
           <div className="flex items-center space-x-6">
             <a href="tel:+917977479299" className="flex items-center space-x-2 hover:text-brand-gold transition-colors">
-              <Phone size={14} className="text-brand-gold" />
+              <Phone size={13} className="text-brand-gold" />
               <span>+91 79774 79299</span>
             </a>
             <a href="mailto:kml.finance.1@gmail.com" className="flex items-center space-x-2 hover:text-brand-gold transition-colors">
-              <Mail size={14} className="text-brand-gold" />
+              <Mail size={13} className="text-brand-gold" />
               <span>kml.finance.1@gmail.com</span>
             </a>
           </div>
           <div className="flex items-center space-x-6">
             <div className="flex items-center space-x-2">
-              <Clock size={14} className="text-brand-gold" />
-              <span>Mon - Sat: 9:00 AM - 7:00 PM</span>
+              <Clock size={13} className="text-brand-gold" />
+              <span>Mon – Sat: 9:00 AM – 7:00 PM</span>
             </div>
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2">
               {socialLinks.map((social, idx) => {
                 const Icon = social.icon;
                 return (
@@ -571,7 +691,8 @@ export default function App() {
                     href={social.href} 
                     target="_blank" 
                     rel="noreferrer" 
-                    className="hover:text-white transition-colors p-1 bg-white/5 rounded-full hover:bg-white/15"
+                    aria-label={social.label}
+                    className="hover:text-brand-gold transition-colors p-1"
                   >
                     <Icon size={13} />
                   </a>
@@ -583,463 +704,269 @@ export default function App() {
       </div>
 
       {/* 2. NAVBAR */}
-      <nav className="bg-brand-blue text-white sticky top-0 z-50 shadow-md">
+      <nav className="bg-brand-blue text-white sticky top-0 z-50 border-b border-white/10 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-20">
-            {/* Logo */}
-            <div className="flex items-center flex-shrink-0">
-              <button onClick={() => handleTabChange('home')} className="flex items-center gap-3 group text-left focus:outline-none cursor-pointer">
-                <div className="w-12 h-12 bg-transparent border-2 border-brand-gold rounded-full flex items-center justify-center relative overflow-hidden transition-transform duration-300 group-hover:scale-105">
-                  <div className="absolute inset-0 bg-brand-gold/15 transform rotate-45 scale-150" />
-                  <div className="w-6 h-6 border-b-2 border-r-2 border-brand-gold transform rotate-[-45deg] translate-y-[-4px]" />
-                  <div className="w-4 h-4 border-t-2 border-brand-gold absolute bottom-2 left-2" />
-                </div>
-                <div>
-                  <h1 className="text-2xl font-bold tracking-wider text-brand-gold leading-none">KML</h1>
-                  <p className="text-[10px] tracking-[0.25em] text-white mt-1 uppercase">Finance</p>
-                </div>
-              </button>
-            </div>
+          <div className="flex justify-between items-center gap-4 h-16 md:h-20">
+            {/* Brand Wordmark */}
+            <button
+              onClick={() => handleTabChange('home')}
+              className="flex items-center gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-gold rounded-lg cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <div className="w-9 h-9 md:w-10 md:h-10 bg-transparent border-2 border-brand-gold rounded-full flex items-center justify-center relative overflow-hidden shrink-0">
+                <div className="w-4 h-4 border-b-2 border-r-2 border-brand-gold transform rotate-[-45deg] -translate-y-[2px]" />
+              </div>
+              <span className="font-display text-lg md:text-xl font-extrabold tracking-tight text-white">
+                <span className="text-brand-gold">KML</span> Finance
+              </span>
+            </button>
 
             {/* Desktop Navigation */}
-            <div className="hidden lg:flex items-center space-x-8">
-              <div className="flex space-x-7">
-                {[
-                  { id: 'home', name: "Home", onClick: () => handleTabChange('home') },
-                  { id: 'loans', name: "Loans", onClick: () => handleTabChange('loans') },
-                  { id: 'insurance', name: "Insurance", onClick: () => handleTabChange('insurance') },
-                  { id: 'forex', name: "Forex", onClick: () => handleTabChange('forex') },
-                  { id: 'about', name: "About Us", onClick: () => handleTabChange('about') },
-                  { id: 'contact', name: "Contact Us", onClick: () => handleTabChange('contact') }
-                ].map((item, idx) => (
-                  <button
-                    key={idx}
-                    onClick={item.onClick}
-                    className={`text-sm font-medium hover:text-brand-gold cursor-pointer transition-colors relative py-1 ${
-                      activeTab === item.id ? "text-brand-gold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-0.5 after:bg-brand-gold" : "text-gray-200"
-                    }`}
-                  >
-                    {item.name}
-                  </button>
-                ))}
-              </div>
-              <button 
-                onClick={() => handleTabChange('contact')}
-                className="bg-brand-gold hover:bg-yellow-400 text-brand-blue font-semibold py-2.5 px-6 rounded transition-all duration-300 transform active:scale-95 shadow-md shadow-brand-gold/10 text-sm cursor-pointer"
+            <div className="hidden md:flex items-center gap-7">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => handleTabChange(item.id)}
+                  className={`text-sm font-medium hover:text-brand-gold cursor-pointer transition-colors relative py-1 whitespace-nowrap shrink-0 ${
+                    activeTab === item.id
+                      ? "text-brand-gold after:content-[''] after:absolute after:bottom-0 after:left-0 after:w-full after:h-0.5 after:bg-brand-gold"
+                      : 'text-gray-200'
+                  }`}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+
+            {/* Primary CTA (Desktop) */}
+            <div className="hidden md:flex items-center shrink-0">
+              <button
+                onClick={() => openApplyWithLoan('Home Loan')}
+                className="bg-brand-gold hover:bg-yellow-400 text-brand-blue font-bold py-2.5 px-5 rounded-lg transition-colors active:scale-[0.98] text-sm cursor-pointer whitespace-nowrap shrink-0"
               >
-                Get Free Consultation
+                Apply Now
               </button>
             </div>
 
-            {/* Mobile menu button */}
-            <div className="lg:hidden flex items-center">
+            {/* Mobile controls */}
+            <div className="md:hidden flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => openApplyWithLoan('Home Loan')}
+                className="bg-brand-gold text-brand-blue font-bold text-xs px-3.5 py-2 rounded-lg min-h-[40px] cursor-pointer whitespace-nowrap"
+              >
+                Apply
+              </button>
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="text-gray-300 hover:text-white focus:outline-none p-2 rounded-lg hover:bg-white/5"
+                aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={mobileMenuOpen}
+                className="text-gray-200 hover:text-white focus:outline-none p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
               >
-                {mobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
+                {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Mobile Menu */}
+        {/* Mobile Menu Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-brand-blue border-t border-gray-800 absolute w-full left-0 shadow-xl">
-            <div className="px-4 pt-3 pb-6 space-y-4">
-              <div className="space-y-2">
-                {[
-                  { id: 'home', name: "Home", onClick: () => handleTabChange('home') },
-                  { id: 'loans', name: "Loans", onClick: () => handleTabChange('loans') },
-                  { id: 'insurance', name: "Insurance", onClick: () => handleTabChange('insurance') },
-                  { id: 'forex', name: "Forex", onClick: () => handleTabChange('forex') },
-                  { id: 'about', name: "About Us", onClick: () => handleTabChange('about') },
-                  { id: 'contact', name: "Contact Us", onClick: () => handleTabChange('contact') }
-                ].map((item, idx) => (
+          <>
+            <div
+              className="fixed inset-0 top-16 bg-black/50 md:hidden z-40"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-hidden="true"
+            />
+            <div className="md:hidden bg-brand-blue border-t border-white/10 absolute w-full left-0 shadow-2xl z-50">
+              <div className="px-4 pt-3 pb-6 space-y-4">
+                <div className="space-y-1">
+                  {navItems.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => handleTabChange(item.id)}
+                      className={`flex items-center w-full min-h-[44px] text-left px-3.5 py-2.5 rounded-lg text-base font-medium transition-colors cursor-pointer ${
+                        activeTab === item.id
+                          ? 'bg-white/10 text-brand-gold font-semibold'
+                          : 'text-white hover:bg-white/5 hover:text-brand-gold'
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="pt-4 border-t border-white/10 space-y-3">
                   <button
-                    key={idx}
-                    onClick={item.onClick}
-                    className={`block w-full text-left px-3 py-2.5 rounded-md text-base font-medium hover:bg-blue-950 transition-all ${
-                      activeTab === item.id ? "bg-blue-950 text-brand-gold font-bold animate-pulse" : "hover:text-brand-gold text-white"
-                    }`}
+                    onClick={() => jumpToCalculator(homeCalcLoanKey)}
+                    className="w-full min-h-[44px] bg-brand-gold hover:bg-yellow-400 text-brand-blue font-bold py-3 px-4 rounded-lg transition-colors text-center text-sm cursor-pointer flex items-center justify-center gap-2"
                   >
-                    {item.name}
+                    <Calculator size={16} />
+                    <span>Check Loan Eligibility</span>
                   </button>
-                ))}
-              </div>
-              <div className="pt-4 border-t border-gray-800 space-y-3">
-                <button 
-                  onClick={() => handleTabChange('contact')}
-                  className="w-full bg-brand-gold hover:bg-yellow-400 text-brand-blue font-semibold py-3 px-4 rounded transition-colors text-center shadow-lg text-sm cursor-pointer"
-                >
-                  Get Free Consultation
-                </button>
+                  <div className="flex items-center justify-between text-xs text-gray-300 px-1 pt-1">
+                    <a href="tel:+917977479299" className="inline-flex items-center gap-1.5 hover:text-brand-gold min-h-[36px]">
+                      <Phone size={14} className="text-brand-gold" />
+                      +91 79774 79299
+                    </a>
+                    <span className="text-gray-400">Mon–Sat · 9AM–7PM</span>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </>
         )}
       </nav>
 
       <main className="flex-grow">
         {activeTab === 'home' && (
           <>
-            {/* 3. HERO SECTION */}
-            <div className="relative bg-brand-blue min-h-[580px] flex items-center overflow-hidden">
+            {/* 3. HERO + LOAN ELIGIBILITY CALCULATOR */}
+            <section className="relative bg-brand-blue overflow-hidden">
               <div className="absolute inset-0 z-0">
-                <div className="absolute inset-0 bg-gradient-to-r from-brand-blue via-brand-blue/90 to-transparent z-10" />
-                <img 
-                  src="https://images.unsplash.com/photo-1573164713988-8665fc963095?auto=format&fit=crop&q=80" 
-                  alt="Family and finance background" 
-                  className="w-full h-full object-cover opacity-35 mix-blend-overlay"
+                <img
+                  src={heroLoanBackdrop}
+                  alt="Modern home and city skyline at dusk"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover object-center opacity-50"
                 />
-                <div className="absolute right-0 top-0 w-1/2 h-full bg-gradient-to-l from-brand-blue/15 to-transparent z-10 mix-blend-multiply" />
+                <div className="absolute inset-0 bg-gradient-to-b lg:bg-gradient-to-r from-brand-blue/95 via-brand-blue/88 to-brand-blue/75 z-10" />
               </div>
 
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 py-16 md:py-24 w-full">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-                  
-                  {/* Left Column: Hero Copy & Value Prop */}
-                  <div className="lg:col-span-6 text-white space-y-6 text-left">
-                    <div className="text-sm md:text-base font-semibold tracking-wider uppercase text-brand-gold">
-                      Loans | Insurance | Forex
-                    </div>
-                    <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-5xl font-bold leading-tight">
-                      Your Trusted Partner for<br />
-                      <span className="text-brand-gold">LOANS, INSURANCE</span><br />
-                      <span className="text-brand-gold">& FOREX</span> SOLUTIONS
-                    </h1>
-                    <p className="text-base sm:text-lg text-gray-300 max-w-xl leading-relaxed">
-                      Quick approvals, best interest rates, and complete financial planning support under one roof.
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 py-10 sm:py-14 lg:py-20 w-full">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+                  {/* Left Column: Hero Copy */}
+                  <div className="lg:col-span-5 text-white space-y-5 sm:space-y-6 text-left lg:sticky lg:top-28">
+                    <p className="text-xs sm:text-sm font-semibold text-brand-gold">
+                      Home Loan · LAP · Car Loan · Gold Loan · Personal Loan
                     </p>
-
-                    {/* USP List */}
-                    <div className="grid grid-cols-2 gap-4 max-w-xl">
-                      {[
-                        { icon: Timer, text: "Fast Approvals" },
-                        { icon: Percent, text: "Best Interest Rates" },
-                        { icon: ShieldCheck, text: "Trusted Partners" },
-                        { icon: Headphones, text: "End-to-End Support" }
-                      ].map((usp, idx) => {
-                        const Icon = usp.icon;
-                        return (
-                          <div key={idx} className="flex items-center gap-2.5">
-                            <div className="p-1 bg-brand-gold/10 border border-brand-gold/20 rounded">
-                              <Icon size={18} className="text-brand-gold" />
-                            </div>
-                            <span className="text-xs sm:text-sm font-medium leading-tight text-gray-200">{usp.text}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex flex-col sm:flex-row gap-4 pt-2">
-                      <button 
-                        onClick={() => {
-                          setLoanForm(prev => ({ ...prev, loanType: 'Personal' }));
-                          setLoanSubmitted(false);
-                          setIsApplyModalOpen(true);
-                        }}
-                        className="bg-brand-gold hover:bg-yellow-400 text-brand-blue font-bold py-3.5 px-8 rounded-lg flex items-center justify-center transition-all shadow-lg active:scale-95 cursor-pointer hover:shadow-brand-gold/15"
-                      >
-                        Apply for Loan
-                        <ArrowRight className="ml-2" size={18} />
-                      </button>
-                      <button 
-                        onClick={() => handleTabChange('insurance')}
-                        className="bg-transparent border-2 border-white hover:bg-white/10 text-white font-bold py-3.5 px-8 rounded-lg flex items-center justify-center transition-all active:scale-95 cursor-pointer"
-                      >
-                        Get Insurance Quote
-                        <ArrowRight className="ml-2" size={18} />
-                      </button>
-                    </div>
+                    <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold leading-[1.15] tracking-tight text-balance">
+                      Know Your Exact <span className="text-brand-gold">Loan Eligibility</span> Before You Apply
+                    </h1>
                   </div>
 
-                  {/* Right Column: Hero EMI Calculator Card */}
-                  <div className="lg:col-span-6 w-full max-w-lg mx-auto lg:mr-0">
-                    <div className="bg-[#0b132c]/95 border border-white/10 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-md">
-                      <div className="bg-gradient-to-r from-brand-blue to-blue-950 px-6 py-4 border-b border-white/5 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Calculator className="text-brand-gold" size={20} />
-                          <h3 className="text-lg font-bold text-white">Interactive EMI Calculator</h3>
-                        </div>
-                        <span className="text-[11px] text-brand-gold/80 bg-brand-gold/10 px-2 py-0.5 rounded border border-brand-gold/20 hidden sm:inline-block">
-                          Slide or Type Values
-                        </span>
-                      </div>
-                      
-                      <div className="p-6 sm:p-8 space-y-6">
-                        {/* Amount Slider & Manual Input */}
-                        <div className="space-y-2 text-left">
-                          <div className="flex justify-between items-center text-xs sm:text-sm">
-                            <label className="text-gray-300 font-medium">Loan Amount</label>
-                            <div className="flex items-center bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-1 focus-within:ring-brand-gold rounded-lg border border-white/15 px-2.5 py-1 transition-all">
-                              <span className="text-brand-gold font-bold text-xs mr-1">₹</span>
-                              <input 
-                                type="number" 
-                                min="10000" 
-                                max="100000000" 
-                                step="10000" 
-                                value={amount || ''} 
-                                onChange={e => {
-                                  const val = Number(e.target.value);
-                                  setAmount(val >= 0 ? val : 0);
-                                }}
-                                placeholder="10,00,000"
-                                className="w-28 sm:w-32 bg-transparent text-right text-brand-gold font-bold text-xs sm:text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              />
-                            </div>
-                          </div>
-                          <input 
-                            type="range" 
-                            min="100000" 
-                            max="10000000" 
-                            step="50000" 
-                            value={Math.min(Math.max(amount, 100000), 10000000)} 
-                            onChange={e => setAmount(Number(e.target.value))} 
-                            className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-gold focus:outline-none"
-                          />
-                          <div className="flex justify-between text-[10px] text-gray-400">
-                            <span>Min ₹1 Lakh</span>
-                            <span>Max ₹1 Crore</span>
-                          </div>
-                        </div>
-
-                        {/* Interest Rate Slider & Manual Input */}
-                        <div className="space-y-2 text-left">
-                          <div className="flex justify-between items-center text-xs sm:text-sm">
-                            <label className="text-gray-300 font-medium">Interest Rate (p.a.)</label>
-                            <div className="flex items-center bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-1 focus-within:ring-brand-gold rounded-lg border border-white/15 px-2.5 py-1 transition-all">
-                              <input 
-                                type="number" 
-                                min="1" 
-                                max="35" 
-                                step="0.05" 
-                                value={interestRate || ''} 
-                                onChange={e => {
-                                  const val = parseFloat(e.target.value);
-                                  setInterestRate(isNaN(val) ? 0 : val);
-                                }}
-                                placeholder="8.5"
-                                className="w-16 sm:w-20 bg-transparent text-right text-brand-gold font-bold text-xs sm:text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              />
-                              <span className="text-brand-gold font-bold text-xs ml-1">%</span>
-                            </div>
-                          </div>
-                          <input 
-                            type="range" 
-                            min="5" 
-                            max="25" 
-                            step="0.1" 
-                            value={Math.min(Math.max(interestRate, 5), 25)} 
-                            onChange={e => setInterestRate(Number(e.target.value))} 
-                            className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-gold focus:outline-none"
-                          />
-                          <div className="flex justify-between text-[10px] text-gray-400">
-                            <span>Min 5%</span>
-                            <span>Max 25%</span>
-                          </div>
-                        </div>
-
-                        {/* Tenure Slider & Manual Input */}
-                        <div className="space-y-2 text-left">
-                          <div className="flex justify-between items-center text-xs sm:text-sm">
-                            <label className="text-gray-300 font-medium">Loan Tenure</label>
-                            <div className="flex items-center bg-white/10 hover:bg-white/15 focus-within:bg-white/15 focus-within:ring-1 focus-within:ring-brand-gold rounded-lg border border-white/15 px-2.5 py-1 transition-all">
-                              <input 
-                                type="number" 
-                                min="1" 
-                                max="35" 
-                                step="1" 
-                                value={tenure || ''} 
-                                onChange={e => {
-                                  const val = parseInt(e.target.value, 10);
-                                  setTenure(isNaN(val) ? 0 : val);
-                                }}
-                                placeholder="5"
-                                className="w-14 sm:w-16 bg-transparent text-right text-brand-gold font-bold text-xs sm:text-sm focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              />
-                              <span className="text-brand-gold font-bold text-xs ml-1">Yrs</span>
-                            </div>
-                          </div>
-                          <input 
-                            type="range" 
-                            min="1" 
-                            max="30" 
-                            step="1" 
-                            value={Math.min(Math.max(tenure, 1), 30)} 
-                            onChange={e => setTenure(Number(e.target.value))} 
-                            className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-brand-gold focus:outline-none"
-                          />
-                          <div className="flex justify-between text-[10px] text-gray-400">
-                            <span>Min 1 Yr</span>
-                            <span>Max 30 Yrs</span>
-                          </div>
-                        </div>
-
-                        {/* Result Card */}
-                        <div className="bg-white/5 border border-white/10 rounded-xl p-4 sm:p-5 space-y-4">
-                          <div className="text-center pb-3 border-b border-white/10">
-                            <p className="text-gray-400 text-xs uppercase tracking-wider mb-1">Monthly EMI</p>
-                            <h4 className="text-2xl sm:text-3xl font-extrabold text-brand-gold">
-                              {formatINR(emi)}
-                            </h4>
-                          </div>
-                          
-                          <div className="grid grid-cols-2 gap-4 text-xs text-left">
-                            <div className="space-y-1">
-                              <span className="text-gray-400 block">Total Interest</span>
-                              <span className="text-white font-semibold">{formatINR(totalInterestPayable > 0 ? totalInterestPayable : 0)}</span>
-                            </div>
-                            <div className="space-y-1 border-l border-white/10 pl-4">
-                              <span className="text-gray-400 block">Total Payable</span>
-                              <span className="text-white font-semibold">{formatINR(totalAmountPayable > 0 ? totalAmountPayable : 0)}</span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <button 
-                          onClick={() => {
-                            setLoanForm(prev => ({ ...prev, loanType: 'Personal' }));
-                            setLoanSubmitted(false);
-                            setIsApplyModalOpen(true);
-                          }}
-                          className="w-full bg-brand-gold hover:bg-yellow-400 text-brand-blue font-bold py-3 px-4 rounded-xl transition-all duration-300 shadow-md shadow-brand-gold/10 active:scale-95 cursor-pointer text-sm"
-                        >
-                          Apply For Loan Now
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                </div>
-              </div>
-            </div>
-
-            {/* 4. OUR SERVICES */}
-            <section id="services" className="py-20 bg-[#F8F9FB]">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="text-center mb-16">
-                  <span className="text-brand-gold font-bold uppercase tracking-wider text-xs sm:text-sm">Our Portfolio</span>
-                  <h2 className="text-3xl md:text-4xl font-bold text-brand-blue mt-2">One Stop Solution for All Your Needs</h2>
-                  <div className="w-16 h-1 bg-brand-gold mx-auto mt-4 rounded-full" />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                  {/* Card 1: LOANS */}
-                  <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8 flex flex-col items-center hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50/40 rounded-bl-full -z-10 group-hover:bg-blue-50 transition-colors" />
-                    <div className="w-16 h-16 rounded-full bg-blue-800 flex items-center justify-center mb-6 shadow-md text-white">
-                      <HandCoins size={32} />
-                    </div>
-                    <h3 className="text-xl font-bold mb-6 text-blue-800 uppercase tracking-wide">Loans</h3>
-                    <ul className="w-full space-y-3.5 mb-8 flex-grow text-left">
-                      {["Personal Loan", "Business Loan", "Home Loan", "Loan Against Property"].map((item, idx) => (
-                        <li key={idx} className="flex items-start text-gray-700">
-                          <CircleCheck size={18} className="text-blue-800 mr-2.5 mt-0.5 flex-shrink-0" />
-                          <span className="text-sm font-medium">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button 
-                      onClick={() => handleTabChange('loans')}
-                      className="w-full py-3 rounded font-semibold transition-all bg-blue-800 hover:bg-blue-900 text-white cursor-pointer active:scale-95 shadow-sm"
-                    >
-                      Apply Now
-                    </button>
-                  </div>
-
-                  {/* Card 2: INSURANCE */}
-                  <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8 flex flex-col items-center hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-50/40 rounded-bl-full -z-10 group-hover:bg-emerald-50 transition-colors" />
-                    <div className="w-16 h-16 rounded-full bg-brand-green flex items-center justify-center mb-6 shadow-md text-white">
-                      <Shield size={32} />
-                    </div>
-                    <h3 className="text-xl font-bold mb-6 text-brand-green uppercase tracking-wide">Insurance</h3>
-                    <ul className="w-full space-y-3.5 mb-8 flex-grow text-left">
-                      {["Motor Insurance", "Health Insurance", "Life Insurance", "Travel Insurance"].map((item, idx) => (
-                        <li key={idx} className="flex items-start text-gray-700">
-                          <CircleCheck size={18} className="text-brand-green mr-2.5 mt-0.5 flex-shrink-0" />
-                          <span className="text-sm font-medium">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button 
-                      onClick={() => handleTabChange('insurance')}
-                      className="w-full py-3 rounded font-semibold transition-all bg-brand-green hover:bg-green-700 text-white cursor-pointer active:scale-95 shadow-sm"
-                    >
-                      Apply Now
-                    </button>
-                  </div>
-
-                  {/* Card 3: FOREX */}
-                  <div className="bg-white rounded-xl shadow-lg border border-gray-100 p-8 flex flex-col items-center hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-purple-50/40 rounded-bl-full -z-10 group-hover:bg-purple-50 transition-colors" />
-                    <div className="w-16 h-16 rounded-full bg-brand-purple flex items-center justify-center mb-6 shadow-md text-white">
-                      <Coins size={32} />
-                    </div>
-                    <h3 className="text-xl font-bold mb-6 text-brand-purple uppercase tracking-wide">Forex</h3>
-                    <ul className="w-full space-y-3.5 mb-8 flex-grow text-left">
-                      {["Currency Exchange", "Travel Forex Card", "International Money Transfer"].map((item, idx) => (
-                        <li key={idx} className="flex items-start text-gray-700">
-                          <CircleCheck size={18} className="text-brand-purple mr-2.5 mt-0.5 flex-shrink-0" />
-                          <span className="text-sm font-medium">{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <button 
-                      onClick={() => handleTabChange('forex')}
-                      className="w-full py-3 rounded font-semibold transition-all bg-brand-purple hover:bg-purple-800 text-white cursor-pointer active:scale-95 shadow-sm"
-                    >
-                      Apply Now
-                    </button>
+                  {/* Right Column: New Loan Eligibility Calculator */}
+                  <div className="lg:col-span-7 w-full">
+                    <LoanEligibilityCalculator
+                      id="home-eligibility-calculator"
+                      selectedLoanKey={homeCalcLoanKey}
+                      onApplyClick={(payload) => openApplyWithLoan(payload.loanType, payload)}
+                      onBankRateLead={handleBankRateLead}
+                    />
                   </div>
                 </div>
               </div>
             </section>
 
-            {/* 6. WHY CHOOSE KML FINANCE */}
-            <section id="why-choose" className="bg-brand-blue py-20 text-white overflow-hidden relative">
-              <div className="absolute top-1/2 -left-32 w-96 h-96 bg-brand-gold/5 rounded-full blur-3xl" />
-              <div className="absolute top-0 -right-32 w-96 h-96 bg-blue-900/10 rounded-full blur-3xl" />
-              
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-                <div className="text-center mb-16">
-                  <span className="text-brand-gold font-bold uppercase tracking-wider text-xs sm:text-sm">Value Proposition</span>
-                  <h2 className="text-3xl md:text-4xl font-bold text-white mt-2">Why Choose KML Finance?</h2>
-                  <div className="w-16 h-1 bg-brand-gold mx-auto mt-4 rounded-full" />
+            {/* 4. DEDICATED LOAN PORTFOLIO */}
+            <section id="services" className="py-14 sm:py-20 bg-[#F8F9FB]">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="text-left sm:text-center mb-10 sm:mb-14 max-w-2xl sm:mx-auto">
+                  <p className="text-brand-orange font-semibold text-xs sm:text-sm">Loan Solutions</p>
+                  <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-brand-blue mt-1.5 text-balance">
+                    Financing Designed Around Your Goals
+                  </h2>
+                  <p className="text-gray-600 text-sm sm:text-base mt-2.5">
+                    Pick any loan category to jump straight into the eligibility calculator or start your application.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-left">
+                <div className="flex flex-wrap justify-center gap-5 sm:gap-6">
+                  {homeLoanPortfolio.map((loan) => {
+                    const Icon = loan.icon;
+                    return (
+                      <div
+                        key={loan.key}
+                        className="w-full sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] bg-white rounded-2xl border border-gray-200 p-6 flex flex-col justify-between text-left hover:shadow-md transition-shadow"
+                      >
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="w-11 h-11 rounded-xl bg-brand-blue/5 text-brand-blue flex items-center justify-center shrink-0">
+                              <Icon size={22} />
+                            </div>
+                            <span className="text-xs font-medium text-gray-500 tabular-nums">
+                              {loan.tenure}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h3 className="text-lg font-bold text-brand-blue leading-tight">
+                              {loan.title}
+                            </h3>
+                            <p className="text-xs font-semibold text-brand-orange mt-1 tabular-nums">
+                              {loan.rate}
+                            </p>
+                          </div>
+
+                          <ul className="space-y-2.5 pt-1">
+                            {loan.points.map((pt, idx) => (
+                              <li key={idx} className="flex items-start text-gray-700 text-xs sm:text-sm gap-2">
+                                <CircleCheck size={16} className="text-brand-gold shrink-0 mt-0.5" />
+                                <span>{pt}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="pt-6 mt-6 border-t border-gray-100 space-y-2">
+                          <button
+                            onClick={() => jumpToCalculator(loan.key)}
+                            className="w-full min-h-[42px] py-2.5 rounded-lg font-semibold text-sm transition-colors bg-brand-blue hover:bg-blue-950 text-white cursor-pointer"
+                          >
+                            Check Eligibility
+                          </button>
+                          <button
+                            onClick={() => openApplyWithLoan(loan.formType)}
+                            className="w-full min-h-[40px] py-2 rounded-lg font-semibold text-xs text-brand-blue hover:bg-gray-100 transition-colors cursor-pointer"
+                          >
+                            Apply Now
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* 5. WHY CHOOSE KML FINANCE */}
+            <section id="why-choose" className="bg-brand-blue py-14 sm:py-20 text-white relative overflow-hidden">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+                <div className="text-left sm:text-center mb-10 sm:mb-14 max-w-2xl sm:mx-auto">
+                  <p className="text-brand-gold font-semibold text-xs sm:text-sm">Why KML Finance</p>
+                  <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mt-1.5 text-balance">
+                    Clear Guidance From Eligibility to Disbursal
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 text-left">
                   {[
-                    { 
-                      icon: Timer, 
-                      title: "Fast Approval", 
-                      desc: "Quick processing and instant document closing options with zero physical paperwork hassle."
+                    {
+                      icon: Timer,
+                      title: 'Fast Approvals',
+                      desc: 'Upfront eligibility checks prevent rejections and cut down bank processing time.'
                     },
-                    { 
-                      icon: Percent, 
-                      title: "Best Rates", 
-                      desc: "Lowest interest rates on mortgages/loans and the best market currency exchange rates."
+                    {
+                      icon: Percent,
+                      title: 'Competitive Rates',
+                      desc: 'We compare offers across leading banks and NBFCs to lower your interest cost.'
                     },
-                    { 
-                      icon: ShieldCheck, 
-                      title: "Trusted Partners", 
-                      desc: "Officially associated and certified with leading public/private banks & insurance providers."
+                    {
+                      icon: ShieldCheck,
+                      title: '25+ Lending Partners',
+                      desc: 'Access trusted public sector banks, private banks, and housing finance lenders.'
                     },
-                    { 
-                      icon: Headphones, 
-                      title: "End-to-End Support", 
-                      desc: "Dedicated account manager assigned to handle complete assistance and steps for you."
+                    {
+                      icon: Headphones,
+                      title: 'Dedicated Loan Support',
+                      desc: 'One point of contact to handle documentation, queries, and lender coordination.'
                     }
                   ].map((item, idx) => {
                     const Icon = item.icon;
                     return (
-                      <div key={idx} className="bg-white/5 border border-white/10 p-8 rounded-xl hover:bg-white/10 transition-all duration-300 group">
-                        <div className="w-14 h-14 rounded-lg bg-brand-gold/10 flex items-center justify-center mb-6 group-hover:scale-105 transition-transform">
-                          <Icon size={32} className="text-brand-gold" />
+                      <div key={idx} className="bg-white/5 border border-white/10 p-6 rounded-2xl">
+                        <div className="w-11 h-11 rounded-lg bg-brand-gold/15 flex items-center justify-center mb-4">
+                          <Icon size={22} className="text-brand-gold" />
                         </div>
-                        <h3 className="text-lg font-bold mb-3 text-white leading-tight">{item.title}</h3>
+                        <h3 className="text-base sm:text-lg font-bold mb-2 text-white leading-tight">
+                          {item.title}
+                        </h3>
                         <p className="text-sm text-gray-300 leading-relaxed">{item.desc}</p>
                       </div>
                     );
@@ -1048,211 +975,189 @@ export default function App() {
               </div>
             </section>
 
-            {/* 7. GET STARTED TODAY FORM */}
-            <section id="contact" className="py-20 bg-white relative">
+            {/* 6. QUICK CALLBACK / CONSULTATION FORM */}
+            <section id="contact" className="py-14 sm:py-20 bg-white">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="bg-white rounded-2xl shadow-[0_15px_45px_rgba(0,0,0,0.08)] border border-gray-100 overflow-hidden flex flex-col lg:flex-row relative">
-                  
-                  {/* Left Column banner */}
-                  <div className="p-10 lg:p-14 lg:w-2/5 flex flex-col justify-center relative bg-brand-blue text-white overflow-hidden text-left">
-                    <div className="absolute inset-0 bg-blue-950/25 z-0" />
-                    <div className="absolute top-0 left-0 w-full h-1.5 bg-brand-gold" />
-                    
-                    <div className="relative z-10 space-y-6">
-                      <span className="text-brand-gold font-bold text-xs uppercase tracking-widest bg-brand-gold/10 px-3.5 py-1.5 rounded-full border border-brand-gold/25">
-                        Fast Consultation
-                      </span>
-                      <h2 className="text-3xl md:text-4xl font-extrabold leading-tight text-white">
-                        Tell Us Your Requirements
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden flex flex-col lg:flex-row">
+                  {/* Left Column */}
+                  <div className="p-6 sm:p-10 lg:p-12 lg:w-2/5 flex flex-col justify-center bg-brand-blue text-white text-left">
+                    <div className="space-y-5">
+                      <p className="text-brand-gold font-semibold text-xs sm:text-sm">
+                        Free Loan Consultation
+                      </p>
+                      <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight text-white text-balance">
+                        Need Help Picking the Right Loan?
                       </h2>
                       <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
-                        Submit your basic contact details and required service. Our advisory team will reach out within 2 hours with customized packages.
+                        Leave your number and preferred loan type. Our Sikar loan desk will call back within 2 business hours with matching lender options.
                       </p>
-                      
-                      <div className="pt-4 border-t border-white/10 space-y-4 text-xs sm:text-sm text-gray-300 font-medium">
-                        <div className="flex items-center space-x-3">
-                          <div className="w-8 h-8 rounded-full bg-brand-gold/10 border border-brand-gold/25 flex items-center justify-center">
-                            <Timer size={16} className="text-brand-gold" />
-                          </div>
-                          <span>Callback within 120 minutes guaranteed</span>
+
+                      <div className="pt-4 border-t border-white/10 space-y-3 text-xs sm:text-sm text-gray-200">
+                        <div className="flex items-center gap-3">
+                          <Timer size={16} className="text-brand-gold shrink-0" />
+                          <span>Callback within 2 business hours</span>
                         </div>
-                        <div className="flex items-center space-x-3">
-                          <div className="w-8 h-8 rounded-full bg-brand-gold/10 border border-brand-gold/25 flex items-center justify-center">
-                            <ShieldCheck size={16} className="text-brand-gold" />
-                          </div>
-                          <span>Safe, secure & confidential details</span>
+                        <div className="flex items-center gap-3">
+                          <ShieldCheck size={16} className="text-brand-gold shrink-0" />
+                          <span>Safe, confidential eligibility review</span>
                         </div>
                       </div>
                     </div>
                   </div>
 
                   {/* Right Column Form */}
-                  <div className="p-10 lg:p-14 lg:w-3/5 bg-gray-50 flex flex-col justify-center relative">
+                  <div className="p-6 sm:p-10 lg:p-12 lg:w-3/5 bg-slate-50 flex flex-col justify-center">
                     {formSubmitted ? (
-                      <div className="text-center py-12 space-y-4">
-                        <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
-                          <CircleCheck size={40} />
+                      <div className="text-center py-10 space-y-4">
+                        <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto">
+                          <CircleCheck size={32} />
                         </div>
                         <h3 className="text-2xl font-bold text-brand-blue">Thank You!</h3>
-                        <p className="text-gray-600 max-w-md mx-auto">
-                          Your requirements have been submitted successfully. A KML Finance executive will get in touch with you shortly.
+                        <p className="text-gray-600 max-w-md mx-auto text-sm leading-relaxed">
+                          Your loan enquiry has been submitted successfully. A KML Finance advisor will contact you shortly.
                         </p>
                       </div>
                     ) : (
-                      <form onSubmit={handleLeadSubmit} className="w-full space-y-5 relative z-10 text-left">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Name */}
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Your Name</label>
-                            <input 
-                              type="text" 
+                      <form onSubmit={handleLeadSubmit} className="w-full space-y-4 text-left">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-gray-700 block">Your Name *</label>
+                            <input
+                              type="text"
                               required
-                              placeholder="Enter your name" 
+                              placeholder="Enter your name"
                               value={leadForm.name}
-                              onChange={e => setLeadForm(prev => ({ ...prev, name: e.target.value }))}
-                              className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-colors text-sm"
+                              onChange={(e) => setLeadForm((prev) => ({ ...prev, name: e.target.value }))}
+                              className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm"
                             />
                           </div>
 
-                          {/* Phone */}
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Phone Number</label>
-                            <input 
-                              type="tel" 
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-gray-700 block">Phone Number *</label>
+                            <input
+                              type="tel"
+                              inputMode="tel"
                               required
-                              placeholder="Enter phone number" 
+                              placeholder="Enter phone number"
                               value={leadForm.phone}
-                              onChange={e => setLeadForm(prev => ({ ...prev, phone: e.target.value }))}
-                              className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-colors text-sm"
+                              onChange={(e) => setLeadForm((prev) => ({ ...prev, phone: e.target.value }))}
+                              className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm"
                             />
                           </div>
 
-                          {/* Service */}
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Service Required</label>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-gray-700 block">Loan Type</label>
                             <div className="relative">
-                              <select 
+                              <select
                                 value={leadForm.service}
-                                onChange={e => setLeadForm(prev => ({ ...prev, service: e.target.value }))}
-                                className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-colors appearance-none text-gray-700 text-sm font-medium"
+                                onChange={(e) => setLeadForm((prev) => ({ ...prev, service: e.target.value }))}
+                                className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors appearance-none text-gray-800 text-sm font-medium pr-10"
                               >
-                                <option value="">Select Service</option>
-                                <option value="loans">Loans</option>
-                                <option value="insurance">Insurance</option>
-                                <option value="forex">Forex</option>
+                                <option value="">Select Loan Type</option>
+                                <option value="Home Loan">Home Loan</option>
+                                <option value="Loan Against Property">Loan Against Property</option>
+                                <option value="Car Loan">Car Loan</option>
+                                <option value="Gold Loan">Gold Loan</option>
+                                <option value="Personal Loan">Personal Loan</option>
+                                <option value="Business Loan">Business Loan</option>
+                                <option value="Education Loan">Education Loan</option>
                               </select>
-                              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-gray-500">
+                              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
                                 <ChevronRight className="transform rotate-90" size={16} />
                               </div>
                             </div>
                           </div>
 
-                          {/* City */}
-                          <div className="space-y-1">
-                            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">City</label>
-                            <input 
-                              type="text" 
-                              placeholder="Your city" 
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-gray-700 block">City</label>
+                            <input
+                              type="text"
+                              placeholder="Your city"
                               value={leadForm.city}
-                              onChange={e => setLeadForm(prev => ({ ...prev, city: e.target.value }))}
-                              className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-1 focus:ring-brand-blue outline-none transition-colors text-sm"
+                              onChange={(e) => setLeadForm((prev) => ({ ...prev, city: e.target.value }))}
+                              className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm"
                             />
                           </div>
                         </div>
 
-                        <button 
-                          type="submit" 
+                        <button
+                          type="submit"
                           disabled={isSubmittingLead}
-                          className="w-full bg-brand-gold hover:bg-yellow-400 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-brand-blue font-bold py-4 rounded-xl mt-4 flex items-center justify-center transition-all duration-300 shadow-md shadow-brand-gold/15 cursor-pointer active:scale-[0.98]"
+                          className="w-full min-h-[48px] bg-brand-gold hover:bg-yellow-400 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-brand-blue font-bold py-3.5 rounded-xl mt-2 flex items-center justify-center gap-2 transition-colors active:scale-[0.99] cursor-pointer text-sm sm:text-base"
                         >
                           {isSubmittingLead ? (
-                            <div className="flex items-center gap-2">
-                              <Loader2 className="animate-spin text-brand-blue" size={20} />
+                            <>
+                              <Loader2 className="animate-spin text-brand-blue" size={18} />
                               <span>Submitting...</span>
-                            </div>
+                            </>
                           ) : (
                             <>
-                              Get Free Consultation
-                              <ClipboardCheck className="ml-2" size={20} />
+                              <span>Get Free Loan Consultation</span>
+                              <ClipboardCheck size={18} />
                             </>
                           )}
                         </button>
 
                         {leadStatusMsg && (
-                          <p className={`text-xs font-semibold mt-2 text-center ${leadStatusMsg.startsWith('Error') ? 'text-red-600' : 'text-brand-blue animate-pulse'}`}>
+                          <p
+                            className={`text-xs font-semibold mt-2 text-center ${
+                              leadStatusMsg.startsWith('Error') ? 'text-red-600' : 'text-brand-blue'
+                            }`}
+                          >
                             {leadStatusMsg}
                           </p>
                         )}
                       </form>
                     )}
-
-                    {/* Decorative Icon */}
-                    <div className="hidden lg:flex absolute right-4 bottom-4 opacity-5 pointer-events-none transform translate-x-8 translate-y-8">
-                      <ClipboardCheck size={220} className="text-brand-blue" />
-                    </div>
                   </div>
-
                 </div>
               </div>
             </section>
 
-            {/* 8. TESTIMONIALS SECTION */}
-            <section className="py-20 bg-[#F8F9FB] border-t border-b border-gray-100">
+            {/* 7. TESTIMONIALS */}
+            <section className="py-14 sm:py-20 bg-[#F8F9FB] border-t border-gray-200">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="text-center mb-16">
-                  <span className="text-brand-gold font-bold uppercase tracking-wider text-xs sm:text-sm">Client Reviews</span>
-                  <h2 className="text-3xl font-bold text-brand-blue mt-2">Trusted by Hundreds of Happy Customers</h2>
-                  <div className="w-16 h-1 bg-brand-gold mx-auto mt-4 rounded-full" />
+                <div className="text-left sm:text-center mb-10 sm:mb-14">
+                  <p className="text-brand-orange font-semibold text-xs sm:text-sm">Borrower Reviews</p>
+                  <h2 className="text-2xl sm:text-3xl font-bold text-brand-blue mt-1.5 text-balance">
+                    Trusted by Borrowers Across Rajasthan
+                  </h2>
                 </div>
 
-                <div className="relative">
-                  {/* Prev/Next Navigation icons (aesthetic decorators) */}
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 -ml-4 lg:-ml-12 hidden md:flex items-center justify-center">
-                    <button className="w-10 h-10 bg-white rounded-full border border-gray-200 shadow-sm flex items-center justify-center text-gray-400 hover:text-brand-blue hover:border-brand-blue transition-colors cursor-pointer">
-                      <ChevronLeft size={20} />
-                    </button>
-                  </div>
-                  <div className="absolute right-0 top-1/2 -translate-y-1/2 -mr-4 lg:-mr-12 hidden md:flex items-center justify-center">
-                    <button className="w-10 h-10 bg-white rounded-full border border-gray-200 shadow-sm flex items-center justify-center text-gray-400 hover:text-brand-blue hover:border-brand-blue transition-colors cursor-pointer">
-                      <ChevronRight size={20} />
-                    </button>
-                  </div>
-
-                  {/* Grid of Testimonials */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                    {testimonials.map((test) => (
-                      <div 
-                        key={test.id} 
-                        className="bg-white p-8 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group text-left"
-                      >
-                        <Quote size={36} className="absolute top-6 left-6 text-gray-100 group-hover:text-gray-200/50 transition-colors" />
-                        
-                        <div className="relative z-10 space-y-6">
-                          <div className="flex gap-1">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+                  {testimonials.map((test) => (
+                    <div
+                      key={test.id}
+                      className="bg-white p-6 sm:p-7 rounded-2xl border border-gray-200 flex flex-col justify-between text-left"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex gap-1" aria-label="5 out of 5 stars">
                             {[...Array(5)].map((_, i) => (
                               <Star key={i} size={15} className="fill-brand-gold text-brand-gold" />
                             ))}
                           </div>
-                          
-                          <p className="text-gray-700 font-medium text-sm leading-relaxed min-h-[50px]">
-                            "{test.text}"
-                          </p>
-                          
-                          <div className="flex items-center gap-4 border-t border-gray-100 pt-5">
-                            <img 
-                              src={test.image} 
-                              alt={test.name} 
-                              className="w-11 h-11 rounded-full object-cover shadow-sm border border-gray-200"
-                            />
-                            <div>
-                              <h4 className="font-bold text-brand-blue text-sm leading-tight">{test.name}</h4>
-                              <p className="text-xs text-gray-500 mt-0.5">{test.location}</p>
-                            </div>
-                          </div>
+                          <Quote size={20} className="text-gray-200" />
+                        </div>
+
+                        <p className="text-gray-700 text-sm leading-relaxed">
+                          &ldquo;{test.text}&rdquo;
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-3.5 border-t border-gray-100 pt-4 mt-5">
+                        <div className="w-10 h-10 rounded-full bg-brand-blue text-brand-gold font-bold text-xs flex items-center justify-center shrink-0">
+                          {test.initials}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-brand-blue text-sm leading-tight truncate">
+                            {test.name}
+                          </h4>
+                          <p className="text-xs text-gray-500 mt-0.5 truncate">{test.location}</p>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </section>
@@ -1260,42 +1165,24 @@ export default function App() {
         )}
 
         {activeTab === 'loans' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <LoansTab onApplyClick={(type) => {
-              setLoanForm(prev => ({ ...prev, loanType: type }));
-              setLoanSubmitted(false);
-              setIsApplyModalOpen(true);
-            }} />
-          </div>
-        )}
-
-        {activeTab === 'insurance' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <InsuranceTab onQuoteClick={(srvType) => {
-              setLeadForm(prev => ({ ...prev, service: srvType }));
-              handleTabChange('contact');
-            }} />
-          </div>
-        )}
-
-        {activeTab === 'forex' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <ForexTab onForexRequest={(reqDetails) => {
-              setLeadForm(prev => ({ ...prev, service: 'forex', city: reqDetails }));
-              handleTabChange('contact');
-            }} />
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            <LoansTab
+              selectedCalcKey={homeCalcLoanKey}
+              onApplyClick={(type, payload) => openApplyWithLoan(type, payload)}
+              onBankRateLead={handleBankRateLead}
+            />
           </div>
         )}
 
         {activeTab === 'about' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
             <AboutTab />
           </div>
         )}
 
         {activeTab === 'contact' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <ContactTab 
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            <ContactTab
               leadForm={leadForm}
               setLeadForm={setLeadForm}
               isSubmittingLead={isSubmittingLead}
@@ -1307,39 +1194,36 @@ export default function App() {
         )}
       </main>
 
-      {/* 9. FOOTER */}
-      <footer className="bg-brand-blue text-white pt-16 border-t-[8px] border-brand-gold relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-16">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-            
-            {/* Col 1 & 2: Brand Information */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-transparent border-2 border-brand-gold rounded-full flex items-center justify-center relative overflow-hidden">
-                  <div className="absolute inset-0 bg-brand-gold/15 transform rotate-45 scale-150" />
-                  <div className="w-5 h-5 border-b-2 border-r-2 border-brand-gold transform rotate-[-45deg] translate-y-[-3px]" />
+      {/* 8. FOOTER */}
+      <footer className="bg-brand-blue text-white pt-14 border-t-4 border-brand-gold relative">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-12">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10 text-left">
+            {/* Brand Info */}
+            <div className="sm:col-span-2 lg:col-span-2 space-y-5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 bg-transparent border-2 border-brand-gold rounded-full flex items-center justify-center shrink-0">
+                  <div className="w-4 h-4 border-b-2 border-r-2 border-brand-gold transform rotate-[-45deg] -translate-y-[2px]" />
                 </div>
-                <div>
-                  <h2 className="text-xl font-extrabold tracking-wider text-brand-gold leading-none">KML</h2>
-                  <p className="text-[9px] tracking-[0.22em] text-white mt-1 uppercase">Finance</p>
-                </div>
+                <span className="font-display text-xl font-extrabold tracking-tight text-white">
+                  <span className="text-brand-gold">KML</span> Finance
+                </span>
               </div>
 
-              <p className="text-gray-400 text-sm leading-relaxed max-w-sm">
-                Your trusted partner for Loans, Insurance & Forex. We provide tailor-made finance structures, instant documentation pre-approvals, and comprehensive financial solutions with 24/7 client support.
+              <p className="text-gray-300 text-sm leading-relaxed max-w-sm">
+                Dedicated loan advisory for Home Loans, Loan Against Property, Car Loans, Gold Loans, and Personal Loans. Transparent guidance from eligibility check to disbursal.
               </p>
 
-              {/* Social icons */}
-              <div className="flex gap-3">
+              <div className="flex gap-2.5">
                 {socialLinks.map((social, idx) => {
                   const Icon = social.icon;
                   return (
-                    <a 
+                    <a
                       key={idx}
-                      href={social.href} 
+                      href={social.href}
                       target="_blank"
                       rel="noreferrer"
-                      className="bg-white/5 hover:bg-brand-gold hover:text-brand-blue w-9 h-9 rounded-full flex items-center justify-center transition-all"
+                      aria-label={social.label}
+                      className="bg-white/10 hover:bg-brand-gold hover:text-brand-blue w-10 h-10 rounded-full flex items-center justify-center transition-colors"
                     >
                       <Icon size={16} />
                     </a>
@@ -1348,22 +1232,15 @@ export default function App() {
               </div>
             </div>
 
-            {/* Col 3: Quick Links */}
+            {/* Quick Links */}
             <div>
-              <h3 className="text-brand-gold font-bold text-sm tracking-wider uppercase mb-6">Quick Links</h3>
-              <ul className="space-y-3">
-                {[
-                  { name: "Home", onClick: () => handleTabChange('home') },
-                  { name: "Loans", onClick: () => handleTabChange('loans') },
-                  { name: "Insurance", onClick: () => handleTabChange('insurance') },
-                  { name: "Forex", onClick: () => handleTabChange('forex') },
-                  { name: "About Us", onClick: () => handleTabChange('about') },
-                  { name: "Contact Us", onClick: () => handleTabChange('contact') }
-                ].map((link, idx) => (
-                  <li key={idx}>
-                    <button 
-                      onClick={link.onClick}
-                      className="text-gray-400 hover:text-white text-sm transition-colors cursor-pointer text-left"
+              <h3 className="text-brand-gold font-bold text-sm mb-4">Quick Links</h3>
+              <ul className="space-y-2.5">
+                {navItems.map((link) => (
+                  <li key={link.id}>
+                    <button
+                      onClick={() => handleTabChange(link.id)}
+                      className="text-gray-300 hover:text-white text-sm transition-colors cursor-pointer text-left min-h-[32px]"
                     >
                       {link.name}
                     </button>
@@ -1372,15 +1249,23 @@ export default function App() {
               </ul>
             </div>
 
-            {/* Col 4: Our Services */}
+            {/* Loan Products */}
             <div>
-              <h3 className="text-brand-gold font-bold text-sm tracking-wider uppercase mb-6">Our Services</h3>
-              <ul className="space-y-3 text-gray-400 text-sm">
-                {["Personal Loan", "Business Loan", "Home Loan", "Health Insurance", "Life Insurance", "Forex Exchange"].map((srv, idx) => (
-                  <li key={idx}>
-                    <button 
-                      onClick={() => selectServiceAndScroll(idx < 3 ? 'loans' : idx < 5 ? 'insurance' : 'forex')} 
-                      className="hover:text-white transition-colors text-left cursor-pointer"
+              <h3 className="text-brand-gold font-bold text-sm mb-4">Loan Products</h3>
+              <ul className="space-y-2.5 text-gray-300 text-sm">
+                {[
+                  'Home Loan',
+                  'Loan Against Property',
+                  'Car Loan',
+                  'Gold Loan',
+                  'Personal Loan',
+                  'Business Loan',
+                  'Education Loan'
+                ].map((srv) => (
+                  <li key={srv}>
+                    <button
+                      onClick={() => selectLoanService(srv)}
+                      className="hover:text-white transition-colors text-left cursor-pointer min-h-[32px]"
                     >
                       {srv}
                     </button>
@@ -1389,73 +1274,67 @@ export default function App() {
               </ul>
             </div>
 
-            {/* Col 5: Contact Info */}
-            <div className="space-y-6">
+            {/* Contact Info */}
+            <div className="space-y-5">
               <div>
-                <h3 className="text-brand-gold font-bold text-sm tracking-wider uppercase mb-5">Contact Us</h3>
-                <ul className="space-y-3 text-gray-400 text-sm">
-                  <li className="flex items-start gap-3">
-                    <Timer size={18} className="text-brand-gold flex-shrink-0 mt-0.5" />
+                <h3 className="text-brand-gold font-bold text-sm mb-4">Contact Us</h3>
+                <ul className="space-y-3 text-gray-300 text-sm">
+                  <li className="flex items-start gap-2.5">
+                    <MapPin size={16} className="text-brand-gold shrink-0 mt-1" />
                     <span>First Floor, Shop No 7, Near Allen Coaching, Piprali Road, Sikar Rajasthan-332001</span>
                   </li>
-                  <li className="flex items-center gap-3">
-                    <Phone size={18} className="text-brand-gold flex-shrink-0" />
-                    <a href="tel:+917977479299" className="hover:text-white transition-colors">+91 79774 79299</a>
+                  <li className="flex items-center gap-2.5">
+                    <Phone size={16} className="text-brand-gold shrink-0" />
+                    <a href="tel:+917977479299" className="hover:text-white transition-colors">
+                      +91 79774 79299
+                    </a>
                   </li>
-                  <li className="flex items-center gap-3">
-                    <Mail size={18} className="text-brand-gold flex-shrink-0" />
-                    <a href="mailto:kml.finance.1@gmail.com" className="hover:text-white transition-colors">kml.finance.1@gmail.com</a>
+                  <li className="flex items-center gap-2.5">
+                    <Mail size={16} className="text-brand-gold shrink-0" />
+                    <a href="mailto:kml.finance.1@gmail.com" className="hover:text-white transition-colors break-all">
+                      kml.finance.1@gmail.com
+                    </a>
                   </li>
-                  <li className="flex items-center gap-3">
-                    <Globe size={18} className="text-brand-gold flex-shrink-0" />
+                  <li className="flex items-center gap-2.5">
+                    <Globe size={16} className="text-brand-gold shrink-0" />
                     <span>www.kmlfinance.com</span>
                   </li>
                 </ul>
               </div>
 
-              {/* WhatsApp Box */}
-              <div className="pt-4 border-t border-white/5">
-                <h3 className="text-brand-gold font-bold text-sm tracking-wider uppercase mb-3">WhatsApp Us</h3>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="bg-green-500 w-9 h-9 rounded-full flex items-center justify-center text-white shadow-sm shrink-0">
-                    <MessageCircle size={20} />
-                  </div>
-                  <span className="text-xs text-gray-300 leading-tight">
-                    Chat with us<br />on WhatsApp
-                  </span>
-                </div>
-                <a 
-                  href="https://wa.me/917977479299" 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="inline-block bg-[#25D366] hover:bg-[#1ebd5a] text-white font-semibold py-2 px-5 text-xs rounded transition-all text-center"
-                >
-                  Chat Now
-                </a>
-              </div>
+              <a
+                href="https://wa.me/917977479299"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 bg-[#1e9e4e] hover:bg-[#198742] text-white font-semibold py-2.5 px-4 text-xs rounded-lg transition-colors min-h-[40px]"
+              >
+                <MessageCircle size={15} />
+                <span>Chat on WhatsApp</span>
+              </a>
             </div>
-
           </div>
         </div>
 
         {/* Footer bottom bar */}
-        <div className="border-t border-white/5 py-6 bg-[#070d20]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-4 text-xs text-gray-500">
-            <p className="text-center md:text-left">
-              © 2026 KML Finance. All Rights Reserved.
-            </p>
-            <div className="flex items-center gap-4">
-              <a href="#" className="hover:text-white transition-colors">Privacy Policy</a>
-              <span>|</span>
-              <a href="#" className="hover:text-white transition-colors">Terms & Conditions</a>
+        <div className="border-t border-white/10 py-5 bg-[#070d20]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-gray-400">
+            <p className="text-center sm:text-left">© 2026 KML Finance. All Rights Reserved.</p>
+            <div className="flex items-center gap-3">
+              <a href="#contact" onClick={(e) => { e.preventDefault(); handleTabChange('contact'); }} className="hover:text-white transition-colors">
+                Privacy Policy
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="#contact" onClick={(e) => { e.preventDefault(); handleTabChange('contact'); }} className="hover:text-white transition-colors">
+                Terms
+              </a>
               {user && user.email === 'kml.finance.1@gmail.com' && (
                 <>
-                  <span>|</span>
-                  <button 
+                  <span aria-hidden="true">·</span>
+                  <button
                     onClick={() => setIsSettingsModalOpen(true)}
-                    className="hover:text-brand-gold text-gray-500 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                    className="hover:text-brand-gold text-gray-300 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                   >
-                    <Settings size={13} className="text-brand-gold animate-spin-slow" />
+                    <Settings size={13} className="text-brand-gold" />
                     <span>Sheets Admin</span>
                   </button>
                 </>
@@ -1464,163 +1343,186 @@ export default function App() {
           </div>
         </div>
 
-        {/* Floating WhatsApp CTA */}
-        <a 
-          href="https://wa.me/917977479299" 
-          target="_blank" 
+        {/* Compact Floating WhatsApp Button */}
+        <a
+          href="https://wa.me/917977479299"
+          target="_blank"
           rel="noreferrer"
-          className="fixed bottom-6 right-6 w-14 h-14 bg-[#25D366] rounded-full shadow-lg flex items-center justify-center text-white hover:bg-[#1ebd5a] hover:scale-110 active:scale-95 transition-all z-50 cursor-pointer animate-pulse"
+          aria-label="Chat on WhatsApp"
+          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14 bg-[#25D366] rounded-full shadow-lg flex items-center justify-center text-white hover:bg-[#1ebd5a] hover:scale-105 active:scale-95 transition-transform z-40"
         >
-          <MessageCircle size={30} />
+          <MessageCircle size={26} />
         </a>
       </footer>
 
       {/* Loan Application Modal */}
       {isApplyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
-          <div className="relative bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-gray-100 my-8">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm">
+          <div className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-lg w-full max-h-[92dvh] overflow-y-auto border border-gray-100">
             {/* Header */}
-            <div className="bg-brand-blue text-white px-6 py-5 flex justify-between items-center relative">
-              <div className="absolute top-0 left-0 w-full h-1 bg-brand-gold" />
+            <div className="bg-brand-blue text-white px-5 sm:px-6 py-4 sm:py-5 flex justify-between items-center sticky top-0 z-10 border-b-2 border-brand-gold">
               <div>
-                <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <ClipboardCheck className="text-brand-gold" size={22} />
+                <h3 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
+                  <ClipboardCheck className="text-brand-gold" size={20} />
                   Apply for Loan
                 </h3>
-                <p className="text-xs text-gray-300 mt-1">Get immediate processing and custom plans</p>
+                <p className="text-xs text-gray-300 mt-0.5">Get quick lender matching &amp; callback</p>
               </div>
-              <button 
+              <button
                 onClick={() => setIsApplyModalOpen(false)}
-                className="text-gray-300 hover:text-white bg-white/10 hover:bg-white/20 p-2 rounded-full transition-colors cursor-pointer"
+                aria-label="Close modal"
+                className="text-gray-200 hover:text-white bg-white/10 hover:bg-white/20 p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>
             </div>
 
             {/* Body */}
-            <div className="p-6 sm:p-8">
+            <div className="p-5 sm:p-7">
               {loanSubmitted ? (
                 <div className="text-center py-6 space-y-4">
-                  <div className="inline-flex items-center justify-center w-16 h-16 bg-green-100 text-green-600 rounded-full mb-2">
-                    <CircleCheck size={40} className="text-green-600" />
+                  <div className="inline-flex items-center justify-center w-14 h-14 bg-emerald-100 text-emerald-700 rounded-full mb-1">
+                    <CircleCheck size={34} />
                   </div>
                   <h4 className="text-xl font-bold text-gray-900">Application Submitted!</h4>
-                  <p className="text-sm text-gray-600 max-w-sm mx-auto">
-                    Thank you for submitting your enquiry. Your application has been logged directly in our secure database.
+                  <p className="text-sm text-gray-600 max-w-sm mx-auto leading-relaxed">
+                    Thank you for applying. Your details have been logged and a KML Finance advisor will contact you shortly.
                   </p>
-                  
 
-
-                  <div className="pt-4 flex gap-3 justify-center">
-                    <button 
+                  <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center">
+                    <button
                       onClick={() => {
                         setLoanSubmitted(false);
-                        setSheetUrl("");
+                        setSheetUrl('');
                       }}
-                      className="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-lg transition-colors cursor-pointer"
+                      className="min-h-[44px] text-sm bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold py-2.5 px-5 rounded-lg transition-colors cursor-pointer"
                     >
                       Submit Another
                     </button>
-                    <button 
+                    <button
                       onClick={() => setIsApplyModalOpen(false)}
-                      className="text-sm bg-brand-blue hover:bg-blue-900 text-white font-semibold py-2 px-5 rounded-lg transition-colors cursor-pointer"
+                      className="min-h-[44px] text-sm bg-brand-blue hover:bg-blue-900 text-white font-semibold py-2.5 px-6 rounded-lg transition-colors cursor-pointer"
                     >
                       Close Window
                     </button>
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleLoanSubmit} className="space-y-5">
+                <form onSubmit={handleLoanSubmit} className="space-y-4">
+                  {/* Optional Eligibility Snapshot */}
+                  {calcSummary && calcSummary.eligibleAmount > 0 && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-left flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <span className="text-blue-900 font-semibold block">
+                          Estimated Eligibility: {formatINR(calcSummary.eligibleAmount)}
+                        </span>
+                        <span className="text-blue-700 tabular-nums">
+                          EMI ~{formatINR(calcSummary.monthlyEmi)}/mo · {calcSummary.tenure} yrs @ {calcSummary.interestRate}%
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Form Fields */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Name */}
                     <div className="space-y-1 sm:col-span-2 text-left">
                       <label className="text-xs font-semibold text-gray-700 block">Full Name *</label>
-                      <input 
+                      <input
                         type="text"
                         required
                         placeholder="Enter your full name"
                         value={loanForm.name}
-                        onChange={e => setLoanForm(prev => ({ ...prev, name: e.target.value }))}
-                        className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
+                        onChange={(e) => setLoanForm((prev) => ({ ...prev, name: e.target.value }))}
+                        className="w-full min-h-[44px] border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
                       />
                     </div>
 
-                    {/* Age */}
                     <div className="space-y-1 text-left">
                       <label className="text-xs font-semibold text-gray-700 block">Age *</label>
-                      <input 
+                      <input
                         type="number"
+                        inputMode="numeric"
                         required
                         min="18"
                         max="100"
                         placeholder="e.g. 30"
                         value={loanForm.age}
-                        onChange={e => setLoanForm(prev => ({ ...prev, age: e.target.value }))}
-                        className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
+                        onChange={(e) => setLoanForm((prev) => ({ ...prev, age: e.target.value }))}
+                        className="w-full min-h-[44px] border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
                       />
                     </div>
 
-                    {/* Contact Number */}
                     <div className="space-y-1 text-left">
                       <label className="text-xs font-semibold text-gray-700 block">Contact Number *</label>
-                      <input 
+                      <input
                         type="tel"
+                        inputMode="tel"
                         required
                         placeholder="e.g. +91 9876543210"
                         value={loanForm.contactNo}
-                        onChange={e => setLoanForm(prev => ({ ...prev, contactNo: e.target.value }))}
-                        className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
+                        onChange={(e) => setLoanForm((prev) => ({ ...prev, contactNo: e.target.value }))}
+                        className="w-full min-h-[44px] border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
                       />
                     </div>
 
-                    {/* Occupation */}
                     <div className="space-y-1 text-left">
-                      <label className="text-xs font-semibold text-gray-700 block">Occupation *</label>
+                      <label className="text-xs font-semibold text-gray-700 block">Applicant Category *</label>
                       <select
                         value={loanForm.occupation}
-                        onChange={e => setLoanForm(prev => ({ ...prev, occupation: e.target.value as 'Salary' | 'Business' }))}
-                        className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all bg-white"
+                        onChange={(e) =>
+                          setLoanForm((prev) => ({
+                            ...prev,
+                            occupation: e.target.value as 'Salary' | 'Business'
+                          }))
+                        }
+                        className="w-full min-h-[44px] border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all bg-white"
                       >
-                        <option value="Salary">Salary / Professional</option>
-                        <option value="Business">Business Owner / Self-employed</option>
+                        <option value="Salary">Salaried</option>
+                        <option value="Business">Self-Employed / Business</option>
                       </select>
                     </div>
 
-                    {/* Loan Type */}
                     <div className="space-y-1 text-left">
                       <label className="text-xs font-semibold text-gray-700 block">Type of Loan *</label>
                       <select
                         value={loanForm.loanType}
-                        onChange={e => setLoanForm(prev => ({ ...prev, loanType: e.target.value as 'Personal' | 'Business' | 'Housing' | 'Education' }))}
-                        className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all bg-white"
+                        onChange={(e) =>
+                          setLoanForm((prev) => ({
+                            ...prev,
+                            loanType: e.target.value as LoanCategoryType
+                          }))
+                        }
+                        className="w-full min-h-[44px] border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all bg-white"
                       >
+                        <option value="Home Loan">Home Loan</option>
+                        <option value="Loan Against Property">Loan Against Property</option>
+                        <option value="Car Loan">Car Loan</option>
+                        <option value="Gold Loan">Gold Loan</option>
                         <option value="Personal">Personal Loan</option>
                         <option value="Business">Business Loan</option>
-                        <option value="Housing">Housing / Home Loan</option>
                         <option value="Education">Education Loan</option>
                       </select>
                     </div>
 
-                    {/* Monthly Income */}
-                    <div className="space-y-1 text-left">
+                    <div className="space-y-1 sm:col-span-2 text-left">
                       <label className="text-xs font-semibold text-gray-700 block">Monthly Income (INR) *</label>
-                      <input 
+                      <input
                         type="number"
+                        inputMode="numeric"
                         required
-                        placeholder="e.g. 50000"
+                        placeholder="e.g. 75000"
                         value={loanForm.income}
-                        onChange={e => setLoanForm(prev => ({ ...prev, income: e.target.value }))}
-                        className="w-full border border-gray-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
+                        onChange={(e) => setLoanForm((prev) => ({ ...prev, income: e.target.value }))}
+                        className="w-full min-h-[44px] border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all tabular-nums"
                       />
                     </div>
                   </div>
 
                   {/* Submit Section */}
-                  <div className="pt-3 border-t border-gray-100 flex flex-col sm:flex-row sm:justify-between items-center gap-3">
+                  <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row sm:justify-between items-center gap-3">
                     <div className="text-left w-full sm:w-auto">
                       {isSubmittingLoan && (
-                        <div className="flex items-center gap-2 text-xs text-brand-blue font-medium animate-pulse">
+                        <div className="flex items-center gap-2 text-xs text-brand-blue font-medium">
                           <Loader2 className="animate-spin text-brand-gold" size={14} />
                           <span>{sheetStatusMsg}</span>
                         </div>
@@ -1631,20 +1533,20 @@ export default function App() {
                     </div>
 
                     <div className="flex gap-3 w-full sm:w-auto justify-end">
-                      <button 
+                      <button
                         type="button"
                         onClick={() => setIsApplyModalOpen(false)}
                         disabled={isSubmittingLoan}
-                        className="w-full sm:w-auto text-sm border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold py-2.5 px-5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                        className="flex-1 sm:flex-none min-h-[44px] text-sm border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold py-2.5 px-5 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                       >
                         Cancel
                       </button>
-                      <button 
+                      <button
                         type="submit"
                         disabled={isSubmittingLoan}
-                        className="w-full sm:w-auto text-sm bg-brand-blue hover:bg-blue-900 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-6 rounded-lg transition-colors shadow-md shadow-blue-900/10 flex items-center justify-center gap-2 cursor-pointer"
+                        className="flex-1 sm:flex-none min-h-[44px] text-sm bg-brand-blue hover:bg-blue-900 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-6 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        {isSubmittingLoan ? 'Submitting...' : 'Apply & Save'}
+                        {isSubmittingLoan ? 'Submitting...' : 'Submit Application'}
                       </button>
                     </div>
                   </div>
