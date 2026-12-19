@@ -10,9 +10,7 @@ import {
   Menu, 
   X, 
   Timer, 
-  Percent, 
   ShieldCheck, 
-  Headphones, 
   HandCoins,
   MapPin,
   CircleCheck,
@@ -42,6 +40,10 @@ import LoanEligibilityCalculator, {
   type EligibilityApplyPayload,
   formatINR
 } from './components/LoanEligibilityCalculator';
+import {
+  LenderComparisonSection,
+  DsaProcessAndFaqSection
+} from './components/LoanDsaSections';
 import heroLoanBackdrop from './assets/images/hero_loan_backdrop_1797668936216.jpg';
 
 export default function App() {
@@ -414,6 +416,9 @@ export default function App() {
     service: '',
     city: ''
   });
+  const [leadEmployment, setLeadEmployment] = useState('');
+  const [leadAmountRange, setLeadAmountRange] = useState('');
+  const [leadFormError, setLeadFormError] = useState('');
 
   const openApplyWithLoan = (
     loanType: LoanCategoryType,
@@ -473,18 +478,46 @@ export default function App() {
     }, 60);
   };
 
+  const jumpToEnquiry = (loanType: string, calcKey?: CalculatorLoanKey) => {
+    setLeadForm((prev) => ({ ...prev, service: loanType }));
+    if (calcKey) {
+      setHomeCalcLoanKey(calcKey);
+    }
+    setActiveTab('home');
+    setMobileMenuOpen(false);
+    setTimeout(() => {
+      const el = document.getElementById('contact');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+  };
+
   const handleLeadSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!leadForm.name || !leadForm.phone) {
-      alert('Please enter your Name and Phone Number');
+    const trimmedName = leadForm.name.trim();
+    const cleanPhone = leadForm.phone.replace(/\D/g, '');
+    if (trimmedName.length < 2) {
+      setLeadFormError('Please enter your full name.');
       return;
     }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone) && cleanPhone.length < 10) {
+      setLeadFormError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    setLeadFormError('');
+
+    const serviceParts = [
+      leadForm.service || 'General Loan Enquiry',
+      leadEmployment,
+      leadAmountRange
+    ].filter(Boolean);
 
     const consultation: ConsultationApplication = {
-      name: leadForm.name,
-      phone: leadForm.phone,
-      service: leadForm.service,
-      city: leadForm.city || 'N/A',
+      name: trimmedName,
+      phone: cleanPhone,
+      service: serviceParts.join(' · '),
+      city: leadForm.city.trim() || 'N/A',
       enquiredDate: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
     };
 
@@ -512,10 +545,12 @@ export default function App() {
       setFormSubmitted(true);
       setLeadStatusMsg("Details submitted successfully!");
       setLeadForm({ name: '', phone: '', service: '', city: '' });
+      setLeadEmployment('');
+      setLeadAmountRange('');
       setTimeout(() => {
         setFormSubmitted(false);
         setLeadStatusMsg("");
-      }, 5000);
+      }, 6000);
     } catch (err: any) {
       console.error("Failed to save consultation:", err);
       setLeadStatusMsg(`Error: ${err.message || 'Failed to save application to Google Sheet'}`);
@@ -759,13 +794,32 @@ export default function App() {
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 py-10 sm:py-14 lg:py-20 w-full">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
                   {/* Left Column: Hero Copy */}
-                  <div className="lg:col-span-5 text-white space-y-5 sm:space-y-6 text-left lg:sticky lg:top-28">
+                  <div className="lg:col-span-5 text-white space-y-6 text-left lg:sticky lg:top-28">
                     <p className="text-xs sm:text-sm font-semibold text-brand-gold">
                       Home Loan · LAP · Car Loan · Gold Loan · Personal Loan
                     </p>
                     <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold leading-[1.15] tracking-tight text-balance">
                       Know Your Exact <span className="text-brand-gold">Loan Eligibility</span> Before You Apply
                     </h1>
+
+                    <ol className="space-y-3.5 pt-4 border-t border-white/15 max-w-md text-sm text-gray-200">
+                      <li className="flex items-start gap-3">
+                        <span className="font-bold text-brand-gold tabular-nums shrink-0">01.</span>
+                        <span>Calculate your borrowing power without affecting your CIBIL score.</span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="font-bold text-brand-gold tabular-nums shrink-0">02.</span>
+                        <span>Compare suitable public banks, private banks, and NBFCs for your profile.</span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="font-bold text-brand-gold tabular-nums shrink-0">03.</span>
+                        <span>Submit one free enquiry and get guided support till disbursal.</span>
+                      </li>
+                    </ol>
+
+                    <p className="text-xs text-gray-300 pt-1">
+                      Independent Loan DSA · Serving Sikar, Jaipur &amp; Rajasthan
+                    </p>
                   </div>
 
                   {/* Right Column: New Loan Eligibility Calculator */}
@@ -781,57 +835,10 @@ export default function App() {
               </div>
             </section>
 
-            {/* 5. WHY CHOOSE KML FINANCE */}
-            <section id="why-choose" className="bg-brand-blue py-14 sm:py-20 text-white relative overflow-hidden">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-                <div className="text-left sm:text-center mb-10 sm:mb-14 max-w-2xl sm:mx-auto">
-                  <p className="text-brand-gold font-semibold text-xs sm:text-sm">Why KML Finance</p>
-                  <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mt-1.5 text-balance">
-                    Clear Guidance From Eligibility to Disbursal
-                  </h2>
-                </div>
+            {/* 4. SMART LENDER MATCHING + BALANCE TRANSFER HOOK */}
+            <LenderComparisonSection onSelectIntent={jumpToEnquiry} />
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 text-left">
-                  {[
-                    {
-                      icon: Timer,
-                      title: 'Fast Approvals',
-                      desc: 'Upfront eligibility checks prevent rejections and cut down bank processing time.'
-                    },
-                    {
-                      icon: Percent,
-                      title: 'Competitive Rates',
-                      desc: 'We compare offers across leading banks and NBFCs to lower your interest cost.'
-                    },
-                    {
-                      icon: ShieldCheck,
-                      title: '25+ Lending Partners',
-                      desc: 'Access trusted public sector banks, private banks, and housing finance lenders.'
-                    },
-                    {
-                      icon: Headphones,
-                      title: 'Dedicated Loan Support',
-                      desc: 'One point of contact to handle documentation, queries, and lender coordination.'
-                    }
-                  ].map((item, idx) => {
-                    const Icon = item.icon;
-                    return (
-                      <div key={idx} className="bg-white/5 border border-white/10 p-6 rounded-2xl">
-                        <div className="w-11 h-11 rounded-lg bg-brand-gold/15 flex items-center justify-center mb-4">
-                          <Icon size={22} className="text-brand-gold" />
-                        </div>
-                        <h3 className="text-base sm:text-lg font-bold mb-2 text-white leading-tight">
-                          {item.title}
-                        </h3>
-                        <p className="text-sm text-gray-300 leading-relaxed">{item.desc}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-
-            {/* 6. QUICK CALLBACK / CONSULTATION FORM */}
+            {/* 5. QUICK CALLBACK / CONSULTATION FORM */}
             <section id="contact" className="py-14 sm:py-20 bg-white">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden flex flex-col lg:flex-row">
@@ -877,34 +884,47 @@ export default function App() {
                       <form onSubmit={handleLeadSubmit} className="w-full space-y-4 text-left">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-gray-700 block">Your Name *</label>
+                            <label htmlFor="lead-name" className="text-xs font-semibold text-gray-700 block">Your Name *</label>
                             <input
+                              id="lead-name"
                               type="text"
+                              autoComplete="name"
                               required
-                              placeholder="Enter your name"
+                              placeholder="Enter your full name"
                               value={leadForm.name}
-                              onChange={(e) => setLeadForm((prev) => ({ ...prev, name: e.target.value }))}
+                              onChange={(e) => {
+                                setLeadForm((prev) => ({ ...prev, name: e.target.value }));
+                                if (leadFormError) setLeadFormError('');
+                              }}
                               className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm"
                             />
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-gray-700 block">Phone Number *</label>
+                            <label htmlFor="lead-phone" className="text-xs font-semibold text-gray-700 block">Mobile Number *</label>
                             <input
+                              id="lead-phone"
                               type="tel"
-                              inputMode="tel"
+                              inputMode="numeric"
+                              autoComplete="tel"
+                              maxLength={10}
                               required
-                              placeholder="Enter phone number"
+                              placeholder="10-digit mobile number"
                               value={leadForm.phone}
-                              onChange={(e) => setLeadForm((prev) => ({ ...prev, phone: e.target.value }))}
-                              className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm"
+                              onChange={(e) => {
+                                const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                                setLeadForm((prev) => ({ ...prev, phone: digits }));
+                                if (leadFormError) setLeadFormError('');
+                              }}
+                              className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm tabular-nums"
                             />
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-gray-700 block">Loan Type</label>
+                            <label htmlFor="lead-service" className="text-xs font-semibold text-gray-700 block">Loan Type</label>
                             <div className="relative">
                               <select
+                                id="lead-service"
                                 value={leadForm.service}
                                 onChange={(e) => setLeadForm((prev) => ({ ...prev, service: e.target.value }))}
                                 className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors appearance-none text-gray-800 text-sm font-medium pr-10"
@@ -917,6 +937,7 @@ export default function App() {
                                 <option value="Personal Loan">Personal Loan</option>
                                 <option value="Business Loan">Business Loan</option>
                                 <option value="Education Loan">Education Loan</option>
+                                <option value="Balance Transfer / Top-Up">Balance Transfer / Top-Up</option>
                               </select>
                               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
                                 <ChevronRight className="transform rotate-90" size={16} />
@@ -925,16 +946,62 @@ export default function App() {
                           </div>
 
                           <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-gray-700 block">City</label>
+                            <label htmlFor="lead-employment" className="text-xs font-semibold text-gray-700 block">Employment Type</label>
+                            <div className="relative">
+                              <select
+                                id="lead-employment"
+                                value={leadEmployment}
+                                onChange={(e) => setLeadEmployment(e.target.value)}
+                                className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors appearance-none text-gray-800 text-sm font-medium pr-10"
+                              >
+                                <option value="">Select Category</option>
+                                <option value="Salaried">Salaried</option>
+                                <option value="Self-Employed">Self-Employed / Business</option>
+                              </select>
+                              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+                                <ChevronRight className="transform rotate-90" size={16} />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label htmlFor="lead-amount" className="text-xs font-semibold text-gray-700 block">Approx. Loan Requirement</label>
+                            <div className="relative">
+                              <select
+                                id="lead-amount"
+                                value={leadAmountRange}
+                                onChange={(e) => setLeadAmountRange(e.target.value)}
+                                className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors appearance-none text-gray-800 text-sm font-medium pr-10"
+                              >
+                                <option value="">Select Range</option>
+                                <option value="Under ₹5 Lakh">Under ₹5 Lakh</option>
+                                <option value="₹5–15 Lakh">₹5–15 Lakh</option>
+                                <option value="₹15–35 Lakh">₹15–35 Lakh</option>
+                                <option value="₹35–75 Lakh">₹35–75 Lakh</option>
+                                <option value="₹75 Lakh+">₹75 Lakh+</option>
+                              </select>
+                              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+                                <ChevronRight className="transform rotate-90" size={16} />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label htmlFor="lead-city" className="text-xs font-semibold text-gray-700 block">City</label>
                             <input
+                              id="lead-city"
                               type="text"
-                              placeholder="Your city"
+                              placeholder="Your city (e.g. Sikar)"
                               value={leadForm.city}
                               onChange={(e) => setLeadForm((prev) => ({ ...prev, city: e.target.value }))}
                               className="w-full min-h-[44px] px-4 py-2.5 border border-gray-300 rounded-lg bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/15 outline-none transition-colors text-sm"
                             />
                           </div>
                         </div>
+
+                        {leadFormError && (
+                          <p className="text-xs font-semibold text-red-600">{leadFormError}</p>
+                        )}
 
                         <button
                           type="submit"
@@ -948,11 +1015,25 @@ export default function App() {
                             </>
                           ) : (
                             <>
-                              <span>Get Free Loan Consultation</span>
+                              <span>Request Free Advisor Callback</span>
                               <ClipboardCheck size={18} />
                             </>
                           )}
                         </button>
+
+                        <p className="text-center text-xs text-gray-600 pt-1">
+                          Prefer instant chat?{' '}
+                          <a
+                            href={`https://wa.me/917977479299?text=${encodeURIComponent(
+                              `Hi KML Finance, I'd like help comparing ${leadForm.service || 'loan'} options.`
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-emerald-700 hover:text-emerald-800 underline underline-offset-2"
+                          >
+                            Message our Sikar advisor on WhatsApp
+                          </a>
+                        </p>
 
                         {leadStatusMsg && (
                           <p
@@ -1017,6 +1098,9 @@ export default function App() {
                 </div>
               </div>
             </section>
+
+            {/* 7. HOW IT WORKS & BORROWER FAQs */}
+            <DsaProcessAndFaqSection />
           </>
         )}
 
@@ -1172,7 +1256,7 @@ export default function App() {
         </div>
 
         {/* Footer bottom bar */}
-        <div className="border-t border-white/10 py-5 bg-[#070d20]">
+        <div className="border-t border-white/10 py-5 pb-20 md:pb-5 bg-[#070d20]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-gray-400">
             <p className="text-center sm:text-left">© 2026 KML Finance. All Rights Reserved.</p>
             <div className="flex items-center gap-3">
@@ -1199,16 +1283,44 @@ export default function App() {
           </div>
         </div>
 
-        {/* Compact Floating WhatsApp Button */}
+        {/* Desktop Floating WhatsApp Button */}
         <a
           href="https://wa.me/917977479299"
           target="_blank"
           rel="noreferrer"
           aria-label="Chat on WhatsApp"
-          className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 w-12 h-12 sm:w-14 sm:h-14 bg-[#25D366] rounded-full shadow-lg flex items-center justify-center text-white hover:bg-[#1ebd5a] hover:scale-105 active:scale-95 transition-transform z-40"
+          className="hidden md:flex fixed bottom-6 right-6 w-14 h-14 bg-[#25D366] rounded-full shadow-lg items-center justify-center text-white hover:bg-[#1ebd5a] hover:scale-105 active:scale-95 transition-transform z-40"
         >
           <MessageCircle size={26} />
         </a>
+
+        {/* Compact Mobile Sticky Action Bar (56px) */}
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#070d20]/95 backdrop-blur-sm border-t border-white/15 grid grid-cols-3 h-14 text-xs font-semibold">
+          <a
+            href="tel:+917977479299"
+            className="flex items-center justify-center gap-1.5 text-white hover:text-brand-gold active:bg-white/10 transition-colors"
+          >
+            <Phone size={16} className="text-brand-gold shrink-0" />
+            <span>Call</span>
+          </a>
+          <a
+            href="https://wa.me/917977479299"
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-center gap-1.5 text-white border-x border-white/10 hover:text-emerald-400 active:bg-white/10 transition-colors"
+          >
+            <MessageCircle size={16} className="text-emerald-400 shrink-0" />
+            <span>WhatsApp</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => jumpToEnquiry(leadForm.service || 'Home Loan')}
+            className="flex items-center justify-center gap-1.5 bg-brand-gold text-brand-blue font-bold active:bg-yellow-400 transition-colors cursor-pointer"
+          >
+            <ClipboardCheck size={16} className="shrink-0" />
+            <span>Get Callback</span>
+          </button>
+        </div>
       </footer>
 
       {/* Loan Application Modal */}
